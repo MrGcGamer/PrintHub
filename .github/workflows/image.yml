@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  # Weekly rebuild so the image picks up Debian security updates.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -41,6 +44,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # Otherwise the cached apt-get layers are reused and nothing gets updated.
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
           tags: |
             ghcr.io/${{ env.IMAGE }}:latest
             ghcr.io/${{ env.IMAGE }}:${{ github.sha }}
