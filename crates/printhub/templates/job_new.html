@@ -46,6 +46,7 @@
     <label class="check"><input type="checkbox" name="auto_orient"{% if auto_orient %} checked{% endif %}> Auto-orient</label><a class="help" href="/wiki/queue/upload#auto-orient" aria-label="Help: auto-orient" target="_blank" rel="noopener">?</a>
   </fieldset>
   {% endif %}
+  <p><label class="check"><input type="checkbox" name="level_bed"{% if level_bed %} checked{% endif %}> Level the bed before printing</label><a class="help" href="/wiki/queue/upload#level-the-bed" aria-label="Help: levelling the bed" target="_blank" rel="noopener">?</a></p>
   <button type="submit">Upload</button>
 </form>
 {% endblock %}

@@ -430,7 +430,7 @@ async fn send(state: &AppState, job: &Job, slot_map: &[SlotMapEntry]) -> Result<
         .await
         .map_err(|err| command_error("The printer did not confirm the file", err))?;
     client
-        .start_print(&filename, slot_map.to_vec())
+        .start_print(&filename, slot_map.to_vec(), job.level_bed)
         .await
         .map_err(|err| command_error("The printer did not start", err))
 }

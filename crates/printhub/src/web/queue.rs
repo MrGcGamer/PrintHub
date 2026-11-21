@@ -222,6 +222,7 @@ struct NewJobPage {
     filaments: Vec<Choice>,
     supports: bool,
     auto_orient: bool,
+    level_bed: bool,
     infill: String,
     scale_percent: String,
     error: Option<String>,
@@ -314,6 +315,7 @@ async fn new_job_form(
         filaments,
         supports: fields.contains_key("supports"),
         auto_orient: fields.contains_key("auto_orient"),
+        level_bed: fields.contains_key("level_bed"),
         infill: if field("infill").is_empty() {
             DEFAULT_INFILL.to_owned()
         } else {
@@ -494,6 +496,7 @@ async fn create_gcode_job(
         supports: None,
         infill_percent: None,
         scale_percent: None,
+        level_bed: upload.fields.contains_key("level_bed"),
     };
     let id = jobs::create(&state.db, &new, store::now()).await?;
     place(temp, &jobs::gcode_path(&state.config.data_dir, id)).await?;
@@ -568,6 +571,7 @@ async fn create_stl_job(
         supports: Some(supports),
         infill_percent: Some(infill),
         scale_percent: (scale_percent != 100.0).then_some(scale_percent),
+        level_bed: upload.fields.contains_key("level_bed"),
     };
     let id = jobs::create(&state.db, &new, store::now()).await?;
     place(temp, &jobs::model_path(&state.config.data_dir, id)).await?;
@@ -656,6 +660,7 @@ struct JobView {
     sliced_for: Option<String>,
     plate: Option<String>,
     settings: Option<String>,
+    level_bed: bool,
     estimate: String,
     error: String,
     progress: i64,
@@ -794,6 +799,7 @@ async fn job_detail(
                 Source::Gcode => "G-code",
             },
             settings,
+            level_bed: job.level_bed,
             estimate: estimate(&job),
             progress: job.progress,
             slicing: job.state == JobState::Slicing,

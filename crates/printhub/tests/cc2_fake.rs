@@ -138,7 +138,10 @@ async fn print_lifecycle_updates_snapshot() {
         canvas_id: 0,
         tray_id: 1,
     }];
-    client.start_print("cube.gcode", slot_map).await.unwrap();
+    client
+        .start_print("cube.gcode", slot_map, false)
+        .await
+        .unwrap();
     wait_for(&client, "printing", |s| {
         machine(s).is_some_and(|(state, _, _)| state == MachineState::Printing)
     })
@@ -183,7 +186,7 @@ async fn printer_error_codes_surface() {
     let (client, _supervisor) = connect(&printer).await;
 
     let missing = client
-        .start_print("missing.gcode", vec![])
+        .start_print("missing.gcode", vec![], false)
         .await
         .unwrap_err();
     assert_eq!(
@@ -192,8 +195,11 @@ async fn printer_error_codes_surface() {
     );
 
     printer.add_file("a.gcode", b"G28\n");
-    client.start_print("a.gcode", vec![]).await.unwrap();
-    let busy = client.start_print("a.gcode", vec![]).await.unwrap_err();
+    client.start_print("a.gcode", vec![], false).await.unwrap();
+    let busy = client
+        .start_print("a.gcode", vec![], false)
+        .await
+        .unwrap_err();
     assert_eq!(busy.printer_code(), Some(error_code::PRINTER_BUSY));
 
     let not_printing = printer_and_idle_stop(&printer).await;

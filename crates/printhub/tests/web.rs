@@ -749,7 +749,10 @@ async fn admin_can_pause_a_running_print() {
         timing: Timing::default(),
     });
     other.wait_until_registered(WAIT).await.unwrap();
-    other.start_print("cube.gcode", vec![]).await.unwrap();
+    other
+        .start_print("cube.gcode", vec![], false)
+        .await
+        .unwrap();
 
     let paused = app
         .post("/printer/pause", Some(&cookie), &[])
@@ -883,6 +886,47 @@ async fn tray_spools_show_on_the_card_and_unbind_when_emptied() {
 }
 
 #[tokio::test]
+async fn a_member_can_ask_for_bed_levelling() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let sam = app.member("sam").await;
+    let spool = id_of(
+        &app.add_spool(&admin, &spool_fields("PLA", "Orange", "#F2754E"))
+            .await,
+    );
+    app.bind(&admin, 0, &spool).await;
+
+    let form = app.get("/jobs/new", Some(&sam)).await.text().await.unwrap();
+    assert!(form.contains(r#"name="level_bed""#), "{form}");
+    let gcode = std::fs::read(CUBE_GCODE).unwrap();
+    let uploaded = app
+        .upload(&sam, &[("level_bed", "on")], "cube.gcode", &gcode)
+        .await;
+    assert_eq!(uploaded.status(), StatusCode::SEE_OTHER);
+    let job_path = uploaded.headers()[LOCATION].to_str().unwrap().to_owned();
+    let job_id: i64 = id_of(&job_path).parse().unwrap();
+    let page = app.get(&job_path, Some(&sam)).await.text().await.unwrap();
+    assert!(
+        page.contains("<dt>Bed levelling</dt><dd>Before printing</dd>"),
+        "{page}"
+    );
+
+    app.post(
+        &format!("{job_path}/confirm"),
+        Some(&sam),
+        &[("spool_0", spool.as_str())],
+    )
+    .await;
+    app.post("/printer/bed-clear", Some(&admin), &[]).await;
+    app.wait_for_job(job_id, |job| job.state == JobState::Printing)
+        .await;
+    assert_eq!(
+        app.printer.started_prints()[0]["config"]["printer_check"],
+        true
+    );
+}
+
+#[tokio::test]
 async fn gcode_job_prints_from_its_spool_and_deducts_filament() {
     let app = app().await;
     let admin = app.login("admin", ADMIN_PASSWORD).await;
@@ -943,6 +987,10 @@ async fn gcode_job_prints_from_its_spool_and_deducts_filament() {
     assert_eq!(
         started[0]["config"]["slot_map"],
         serde_json::json!([{"t": 0, "canvas_id": 0, "tray_id": 0}])
+    );
+    assert_eq!(
+        started[0]["config"]["printer_check"], false,
+        "no levelling unless the uploader asked"
     );
     assert_eq!(app.printer.uploads()[0].bytes, gcode);
     assert!(
@@ -1449,6 +1497,7 @@ async fn statistics_show_whose_filament_was_used_and_what_is_owed() {
             supports: None,
             infill_percent: None,
             scale_percent: None,
+            level_bed: false,
         },
         now - 3600,
     )
@@ -1588,6 +1637,7 @@ async fn a_slicing_job_polls_until_it_can_be_confirmed() {
             supports: Some(false),
             infill_percent: Some(20),
             scale_percent: None,
+            level_bed: false,
         },
         store::now(),
     )
@@ -1653,6 +1703,7 @@ async fn controlling_another_member_s_print_needs_the_permission() {
             supports: None,
             infill_percent: None,
             scale_percent: None,
+            level_bed: false,
         },
         now,
     )

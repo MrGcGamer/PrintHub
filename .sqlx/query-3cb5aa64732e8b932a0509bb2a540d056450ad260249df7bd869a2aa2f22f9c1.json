@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO jobs (owner_id, name, source, state, position, process_profile,\n                           filament_profile, supports, infill_percent, scale_percent, level_bed,\n                           created_at)\n         VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM jobs), ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "3cb5aa64732e8b932a0509bb2a540d056450ad260249df7bd869a2aa2f22f9c1"
+}

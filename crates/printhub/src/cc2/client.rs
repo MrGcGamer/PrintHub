@@ -248,10 +248,14 @@ impl PrinterClient {
         &self,
         filename: &str,
         slot_map: Vec<SlotMapEntry>,
+        level_bed: bool,
     ) -> Result<(), CommandError> {
-        self.request(methods::START_PRINT, StartPrint::local(filename, slot_map))
-            .await
-            .map(drop)
+        self.request(
+            methods::START_PRINT,
+            StartPrint::local(filename, slot_map, level_bed),
+        )
+        .await
+        .map(drop)
     }
 
     pub async fn pause(&self) -> Result<(), CommandError> {

@@ -107,7 +107,9 @@ pub struct StartPrint<'a> {
 pub struct StartConfig {
     pub delay_video: bool,
     /// Auto bed leveling (about three minutes) before the print. ElegooSlicer sends `true` on
-    /// every job; with `false` the printer only levels when it decides to itself.
+    /// every job; with `false` the printer only levels when it decides to itself. Taken from
+    /// the protocol notes, not yet checked on the printer. Elegoo's start G-code probes a small
+    /// mesh under the model either way.
     pub printer_check: bool,
     pub print_layout: &'static str,
     pub bedlevel_force: bool,
@@ -116,13 +118,13 @@ pub struct StartConfig {
 }
 
 impl<'a> StartPrint<'a> {
-    pub fn local(filename: &'a str, slot_map: Vec<SlotMapEntry>) -> Self {
+    pub fn local(filename: &'a str, slot_map: Vec<SlotMapEntry>, level_bed: bool) -> Self {
         Self {
             storage_media: STORAGE_LOCAL,
             filename,
             config: StartConfig {
                 delay_video: false,
-                printer_check: true,
+                printer_check: level_bed,
                 print_layout: "A",
                 bedlevel_force: false,
                 slot_map,
@@ -158,6 +160,7 @@ mod tests {
                     canvas_id: 0,
                     tray_id: 2,
                 }],
+                true,
             ),
         };
         assert_eq!(

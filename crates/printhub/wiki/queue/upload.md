@@ -1,7 +1,7 @@
 ---
 title: Uploading a job
-summary: Model or G-code, and what each slicing setting does.
-keywords: upload, stl, gcode, g-code, 3mf, slice, slicer, orcaslicer, build plate, plate, bed temperature, print profile, filament profile, infill, supports, orient, orientation, rotate, tilted, scale, resize, size, dimensions, drag and drop, layer height, file size, multicolour, multi-colour
+summary: Model or G-code, what each slicing setting does, and bed levelling.
+keywords: upload, level, levelling, leveling, bed mesh, calibrate, stl, gcode, g-code, 3mf, slice, slicer, orcaslicer, build plate, plate, bed temperature, print profile, filament profile, infill, supports, orient, orientation, rotate, tilted, scale, resize, size, dimensions, drag and drop, layer height, file size, multicolour, multi-colour
 order: 1
 ---
 ## Model or G-code
@@ -92,3 +92,13 @@ slice, because parts of it would print in mid-air.
 
 > It overrides how the model was saved, so a tall part meant to print standing is laid on its
 > side. Leave it off for a model already facing the way it should print.
+
+## Level the bed
+
+Asks the printer to run its full bed levelling before this print starts. Anyone uploading can
+tick it; it is off by default, because the bed does not change shape between prints. Tick it
+after the printer was moved or worked on, or when the last first layer came out uneven.
+
+> A model sliced here still probes a small patch under the model at the start of every print:
+> Elegoo's start G-code does that whether this is ticked or not. G-code you slice yourself does
+> whatever its own start G-code says.
