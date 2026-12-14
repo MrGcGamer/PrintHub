@@ -1,7 +1,7 @@
 //! Watches the running print for failure: shows a vision model the camera frame and the job's
 //! preview, and raises an alert after enough consecutive "failing" verdicts.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use serde::Deserialize;
@@ -26,6 +26,9 @@ use crate::{
 
 /// How often the detector looks again while there is nothing to check.
 const IDLE_POLL: Duration = Duration::from_secs(30);
+/// How often the model server is probed while no check runs.
+const PROBE_INTERVAL: Duration = Duration::from_secs(15 * 60);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 /// The first layers show little more than an empty bed.
 const MIN_LAYER: i64 = 2;
 /// The user's Mac generated about 6 tokens a second with reasoning on (2026-12-14), so
@@ -84,7 +87,7 @@ impl Verdict {
     }
 
     /// Whether the model server answered; `None` when it was not asked.
-    fn reached(&self) -> Option<bool> {
+    pub fn reached(&self) -> Option<bool> {
         match self {
             Self::Fine(_) | Self::Failing(_) | Self::Unclear(_) => Some(true),
             Self::Unreachable(_) => Some(false),
@@ -125,6 +128,8 @@ pub struct DetectorStatus {
     pub alert: Option<Alert>,
     /// The admin page's last *Test the model now*: when it started, and its result once in.
     pub last_test: Option<(i64, Option<String>)>,
+    /// What the model server listed when last asked, for choosing the model.
+    pub models: Vec<String>,
 }
 
 /// The streak after `verdict`, whether that raises the alert, and when to look next.
@@ -314,19 +319,69 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
 
 pub async fn run(state: AppState) {
     let mut wait = IDLE_POLL;
+    // When the model server was last probed; a settings change or false alarm probes again.
+    let mut probed: Option<Instant> = None;
     loop {
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
-            () = state.detector_wake.notified() => {}
+            () = state.detector_wake.notified() => probed = None,
         }
-        wait = step(&state).await.unwrap_or_else(|err| {
-            tracing::warn!(%err, "failure check failed");
-            IDLE_POLL
-        });
+        wait = match step(&state).await {
+            Ok(Some(delay)) => delay,
+            Ok(None) => {
+                let settings = state.integrations.borrow().clone();
+                if settings.detector_ready()
+                    && probed.is_none_or(|at| at.elapsed() >= PROBE_INTERVAL)
+                {
+                    probed = Some(Instant::now());
+                    let listed = models(&state, &settings).await;
+                    if let Err(err) = &listed {
+                        tracing::debug!(%err, "the model server did not answer the probe");
+                    }
+                    state.detector.send_modify(|status| {
+                        status.reachable = Some(listed.is_ok());
+                        if let Ok(Some(models)) = listed {
+                            status.models = models;
+                        }
+                    });
+                }
+                IDLE_POLL
+            }
+            Err(err) => {
+                tracing::warn!(%err, "failure check failed");
+                IDLE_POLL
+            }
+        };
     }
 }
 
-async fn step(state: &AppState) -> Result<Duration, JobError> {
+/// What the model server lists at `/v1/models`, for "AI model reachable" between checks and for
+/// choosing the model. `Err` when it does not answer. Any HTTP answer counts as up, as it does for
+/// a check, so a server without the list gives `Ok(None)`.
+pub async fn models(state: &AppState, s: &Settings) -> Result<Option<Vec<String>>, String> {
+    let dir = tunnel::ssh_dir(&state.config.data_dir);
+    let tunnel = tunnel::open(&dir, s).await.map_err(|err| err.to_string())?;
+    let mut request = reqwest::Client::new()
+        .get(format!("{}/v1/models", tunnel.base_url))
+        .timeout(PROBE_TIMEOUT);
+    if !s.model_api_key.is_empty() {
+        request = request.bearer_auth(&s.model_api_key);
+    }
+    let response = request.send().await.map_err(|err| err.to_string())?;
+    let listed: Option<Vec<String>> = response.json::<Value>().await.ok().and_then(|answer| {
+        let data = answer["data"].as_array()?;
+        Some(
+            data.iter()
+                .filter_map(|model| model["id"].as_str().map(str::to_owned))
+                .collect(),
+        )
+    });
+    Ok(listed.filter(|models| !models.is_empty()))
+}
+
+/// One step of the detector: the delay to the next look after a check, `None` when nothing was
+/// checked.
+async fn step(state: &AppState) -> Result<Option<Duration>, JobError> {
     let job = jobs::in_state(&state.db, JobState::Printing)
         .await?
         .into_iter()
@@ -345,13 +400,13 @@ async fn step(state: &AppState) -> Result<Duration, JobError> {
     });
     let settings = state.integrations.borrow().clone();
     let Some(job) = job else {
-        return Ok(IDLE_POLL);
+        return Ok(None);
     };
     if !settings.detector_ready()
         || state.detector.borrow().alert.is_some()
         || !printing_now(&state.printer.snapshot(), &job)
     {
-        return Ok(IDLE_POLL);
+        return Ok(None);
     }
 
     let (frame, verdict) = check(state, &settings, Some(&job)).await;
@@ -396,7 +451,7 @@ async fn step(state: &AppState) -> Result<Duration, JobError> {
             ),
         }
     }
-    Ok(delay)
+    Ok(Some(delay))
 }
 
 /// Clears the alert and starts counting afresh, for when the print is fine after all.

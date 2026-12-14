@@ -42,7 +42,54 @@ struct IntegrationsPage {
     status_line: String,
     notice: Option<&'static str>,
     test: TestResult,
+    models: ModelChoice,
     error: Option<String>,
+}
+
+/// The model field: a choice among what the server listed, or a text field while no list is
+/// known. *Load models* replaces it with a fresh one.
+#[derive(Template)]
+#[template(path = "integrations_models.html")]
+struct ModelChoice {
+    current: String,
+    options: Vec<ModelOption>,
+    note: Option<String>,
+}
+
+struct ModelOption {
+    name: String,
+    listed: bool,
+    selected: bool,
+}
+
+impl ModelChoice {
+    /// The saved model stays a choice even when the server no longer lists it, so saving the
+    /// page never switches it silently.
+    fn new(current: &str, listed: &[String], note: Option<String>) -> Self {
+        let mut options: Vec<ModelOption> = listed
+            .iter()
+            .map(|name| ModelOption {
+                selected: name == current,
+                name: name.clone(),
+                listed: true,
+            })
+            .collect();
+        if !listed.is_empty() && !current.is_empty() && !options.iter().any(|o| o.selected) {
+            options.insert(
+                0,
+                ModelOption {
+                    name: current.to_owned(),
+                    listed: false,
+                    selected: true,
+                },
+            );
+        }
+        Self {
+            current: current.to_owned(),
+            options,
+            note,
+        }
+    }
 }
 
 /// The outcome of *Test the model now*. While the test runs it asks for itself again every two
@@ -102,6 +149,7 @@ async fn view(
         None => "No check has run since PrintHub started.".into(),
         Some(at) => format!("Last check {}: {}", format_time(at), status.last_result),
     };
+    let models = ModelChoice::new(&s.model_name, &state.detector.borrow().models, None);
     let page = IntegrationsPage {
         user: Some(user),
         interval_minutes: s.interval.as_secs() / 60,
@@ -115,6 +163,7 @@ async fn view(
         s,
         notice,
         test: TestResult::of(state),
+        models,
         error: error.clone(),
     };
     let code = if error.is_some() {
@@ -242,6 +291,43 @@ pub async fn save(
     Ok(Redirect::to("/admin/integrations?done=saved").into_response())
 }
 
+/// Asks the model server what it offers, with the settings as they stand in the form, saved or
+/// not, and answers with a fresh model field.
+pub async fn load_models(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    Form(mut form): Form<IntegrationsForm>,
+) -> Result<Response, AppError> {
+    // Detection may already be ticked while no model is chosen; that rule is for saving.
+    form.detect_enabled = None;
+    let chosen = form.model_name.trim().to_owned();
+    let current = state.integrations.borrow().clone();
+    let choice = match form.settings(&current) {
+        Err(error) => ModelChoice::new(&chosen, &[], Some(error)),
+        Ok(s) if s.model_host.is_empty() => {
+            ModelChoice::new(&chosen, &[], Some("Enter the model's host first.".into()))
+        }
+        Ok(s) => match detector::models(&state, &s).await {
+            Ok(Some(models)) => {
+                let choice = ModelChoice::new(&chosen, &models, None);
+                state.detector.send_modify(|status| status.models = models);
+                choice
+            }
+            Ok(None) => ModelChoice::new(
+                &chosen,
+                &[],
+                Some("The server answered but lists no models. Enter the name by hand.".into()),
+            ),
+            Err(err) => ModelChoice::new(
+                &chosen,
+                &[],
+                Some(format!("The model server did not answer: {err}")),
+            ),
+        },
+    };
+    Ok(render(&choice)?.into_response())
+}
+
 /// Starts one check against the current camera frame, in the background so it finishes even
 /// if the admin leaves the page. It neither counts towards an alert nor reaches Home Assistant.
 pub async fn start_test(
@@ -260,21 +346,25 @@ pub async fn start_test(
             .send_modify(|status| status.last_test = Some((store::now(), None)));
         let state = state.clone();
         tokio::spawn(async move {
-            let result = if settings.model_host.is_empty() || settings.model_name.is_empty() {
-                "Save the model's host and name first.".to_owned()
-            } else {
-                let started = Instant::now();
-                let (_, verdict) = detector::check(&state, &settings, job.as_ref()).await;
-                format!(
-                    "{} ({:.1} s{})",
-                    verdict.describe(),
-                    started.elapsed().as_secs_f64(),
-                    job.as_ref()
-                        .map(|job| format!(", while printing job {}", job.id))
-                        .unwrap_or_default()
-                )
-            };
+            let (result, reached) =
+                if settings.model_host.is_empty() || settings.model_name.is_empty() {
+                    ("Save the model's host and name first.".to_owned(), None)
+                } else {
+                    let started = Instant::now();
+                    let (_, verdict) = detector::check(&state, &settings, job.as_ref()).await;
+                    let text = format!(
+                        "{} ({:.1} s{})",
+                        verdict.describe(),
+                        started.elapsed().as_secs_f64(),
+                        job.as_ref()
+                            .map(|job| format!(", while printing job {}", job.id))
+                            .unwrap_or_default()
+                    );
+                    (text, verdict.reached())
+                };
+            // The test says as much about the model being up as a check does.
             state.detector.send_modify(|status| {
+                status.reachable = reached.or(status.reachable);
                 if let Some((_, slot)) = &mut status.last_test {
                     *slot = Some(result);
                 }

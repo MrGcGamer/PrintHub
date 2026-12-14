@@ -57,8 +57,8 @@ PrintHub publishes to the MQTT broker Home Assistant uses, with discovery, so a 
 |---|---|
 | `binary_sensor.printhub_print_failing` | On while an alert stands; the job, its owner and the reason are attributes. |
 | `image.printhub_flagged_frame` | The frame that raised the alert. |
-| `binary_sensor.printhub_model_reachable` | Whether the model answered the last check. |
-| `sensor.printhub_last_check` | When the last check ran. |
+| `binary_sensor.printhub_model_reachable` | Whether the model server answered the last check or **Test the model now**. While no check runs, PrintHub asks the server every 15 minutes, and right after the settings are saved. |
+| `sensor.printhub_last_check` | When the last check of a running print ran. |
 
 To get the frame in a phone notification from the Home Assistant app, trigger an automation on
 `binary_sensor.printhub_print_failing` turning on, and give the notification

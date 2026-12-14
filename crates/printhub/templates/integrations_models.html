@@ -1,0 +1,14 @@
+<div id="model-choice">
+  <label>Model
+    {% if options.is_empty() %}
+    <input name="model_name" value="{{ current }}">
+    {% else %}
+    <select name="model_name">
+      {% for option in options %}<option value="{{ option.name }}"{% if option.selected %} selected{% endif %}>{{ option.name }}{% if !option.listed %} (not listed){% endif %}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </label>
+  {# Inside the settings form: htmx sends its fields, so unsaved host and key are used. #}
+  <p><button type="button" class="secondary" hx-post="/admin/integrations/models" hx-target="#model-choice" hx-swap="outerHTML" hx-indicator="#models-loading">Load models</button> <span id="models-loading" class="spinner htmx-indicator" aria-hidden="true"></span></p>
+  {% if let Some(note) = note %}<p class="error" role="alert">{{ note }}</p>{% endif %}
+</div>

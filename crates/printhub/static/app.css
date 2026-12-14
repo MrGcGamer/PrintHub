@@ -291,6 +291,9 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.25rem; }
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* htmx's own indicator styles are turned off in base.html. */
+.htmx-indicator { display: none; }
+.htmx-indicator.htmx-request { display: inline-block; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
 /* A form spanning several panels, as on the Integrations page, keeps the same gaps around it. */
 .panel + form, form + .panel { margin-top: 1.25rem; }

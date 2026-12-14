@@ -74,6 +74,10 @@ pub fn router(state: AppState) -> Router {
             get(integrations::test_result).post(integrations::start_test),
         )
         .route(
+            "/admin/integrations/models",
+            post(integrations::load_models),
+        )
+        .route(
             "/admin/integrations/forget-host",
             post(integrations::forget_host),
         )

@@ -34,9 +34,7 @@
   <label>Port
     <input name="model_port" type="number" min="1" max="65535" value="{{ s.model_port }}" required>
   </label>
-  <label>Model name
-    <input name="model_name" value="{{ s.model_name }}">
-  </label>
+  {{ models|safe }}
   <label>API key{% if has_api_key %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
     <input name="model_api_key" type="password" autocomplete="off">
   </label>

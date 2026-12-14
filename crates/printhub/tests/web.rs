@@ -2023,7 +2023,17 @@ async fn stub_model() -> StubModel {
     );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let app = axum::Router::new().route("/v1/chat/completions", route);
+    let app = axum::Router::new()
+        .route("/v1/chat/completions", route)
+        .route(
+            "/v1/models",
+            axum::routing::get(|| async {
+                axum::Json(serde_json::json!({
+                    "object": "list",
+                    "data": [{"id": "vision"}, {"id": "other-model"}],
+                }))
+            }),
+        );
     tokio::spawn(async move { axum::serve(listener, app).await });
     StubModel {
         port,
@@ -2039,32 +2049,7 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     let kim = app.member("kim").await;
     let model = stub_model().await;
 
-    // Home Assistant's broker is played by the fake printer's, which lets the same user in.
-    let mut options = rumqttc::MqttOptions::new("ha", "127.0.0.1", app.printer.mqtt_addr.port());
-    options.set_credentials(fakeprinter::USERNAME, app.printer.password.clone());
-    options.set_max_packet_size(1024 * 1024, 1024 * 1024);
-    let (ha, mut ha_events) = rumqttc::AsyncClient::new(options, 64);
-    ha.subscribe("printhub/#", rumqttc::QoS::AtLeastOnce)
-        .await
-        .unwrap();
-    ha.subscribe("homeassistant/#", rumqttc::QoS::AtLeastOnce)
-        .await
-        .unwrap();
-    // Every payload per topic, oldest first.
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(HashMap::<String, Vec<Vec<u8>>>::new()));
-    let record = std::sync::Arc::clone(&seen);
-    tokio::spawn(async move {
-        while let Ok(event) = ha_events.poll().await {
-            if let rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish)) = event {
-                record
-                    .lock()
-                    .unwrap()
-                    .entry(publish.topic.clone())
-                    .or_default()
-                    .push(publish.payload.to_vec());
-            }
-        }
-    });
+    let seen = ha_topics(&app).await;
     let topic = |name: &str| {
         seen.lock()
             .unwrap()
@@ -2156,24 +2141,7 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     let mqtt_port = app.printer.mqtt_addr.port().to_string();
     // An open dashboard hears about the alert without a reload.
     let events = app.get("/events/printer", Some(&admin)).await;
-    let mut fields = vec![
-        ("mqtt_host", "127.0.0.1"),
-        ("mqtt_port", &mqtt_port),
-        ("mqtt_username", fakeprinter::USERNAME),
-        ("mqtt_password", &app.printer.password),
-        ("ssh_host", ""),
-        ("ssh_port", "22"),
-        ("ssh_user", ""),
-        ("model_host", "127.0.0.1"),
-        ("model_port", &port),
-        ("model_api_key", "secret-key"),
-        ("model_name", "vision"),
-        ("detect_enabled", "on"),
-        ("interval_minutes", "5"),
-        ("recheck_seconds", "30"),
-        ("confirm_count", "1"),
-        ("auto_pause", "on"),
-    ];
+    let mut fields = integration_fields(&app, &mqtt_port, &port);
     let saved = app.post("/admin/integrations", Some(&admin), &fields).await;
     assert_eq!(saved.headers()[LOCATION], "/admin/integrations?done=saved");
     let page = app
@@ -2407,4 +2375,151 @@ async fn the_light_is_on_for_the_picture_and_off_again_after() {
         .filter(|&&m| m == 1029)
         .count();
     assert_eq!(lights, 3, "only the switch-on above");
+}
+
+/// Every payload per topic, oldest first, that PrintHub publishes for Home Assistant. Its broker
+/// is played by the fake printer's, which lets the same user in.
+async fn ha_topics(app: &App) -> std::sync::Arc<std::sync::Mutex<HashMap<String, Vec<Vec<u8>>>>> {
+    let mut options = rumqttc::MqttOptions::new("ha", "127.0.0.1", app.printer.mqtt_addr.port());
+    options.set_credentials(fakeprinter::USERNAME, app.printer.password.clone());
+    options.set_max_packet_size(1024 * 1024, 1024 * 1024);
+    let (ha, mut ha_events) = rumqttc::AsyncClient::new(options, 64);
+    ha.subscribe("printhub/#", rumqttc::QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    ha.subscribe("homeassistant/#", rumqttc::QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(HashMap::<String, Vec<Vec<u8>>>::new()));
+    let record = std::sync::Arc::clone(&seen);
+    tokio::spawn(async move {
+        // Keeps the client alive with the task.
+        let _ha = ha;
+        while let Ok(event) = ha_events.poll().await {
+            if let rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish)) = event {
+                record
+                    .lock()
+                    .unwrap()
+                    .entry(publish.topic.clone())
+                    .or_default()
+                    .push(publish.payload.to_vec());
+            }
+        }
+    });
+    seen
+}
+
+/// The Integrations form with detection on, the model at `model_port` and Home Assistant on the
+/// fake printer's broker.
+fn integration_fields<'a>(
+    app: &'a App,
+    mqtt_port: &'a str,
+    model_port: &'a str,
+) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("mqtt_host", "127.0.0.1"),
+        ("mqtt_port", mqtt_port),
+        ("mqtt_username", fakeprinter::USERNAME),
+        ("mqtt_password", &app.printer.password),
+        ("ssh_host", ""),
+        ("ssh_port", "22"),
+        ("ssh_user", ""),
+        ("model_host", "127.0.0.1"),
+        ("model_port", model_port),
+        ("model_api_key", "secret-key"),
+        ("model_name", "vision"),
+        ("detect_enabled", "on"),
+        ("interval_minutes", "5"),
+        ("recheck_seconds", "30"),
+        ("confirm_count", "1"),
+        ("auto_pause", "on"),
+    ]
+}
+
+#[tokio::test]
+async fn the_model_server_is_probed_between_prints() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let model = stub_model().await;
+    let seen = ha_topics(&app).await;
+    let reachable = || {
+        seen.lock()
+            .unwrap()
+            .get("printhub/model_reachable")
+            .and_then(|all| all.last().cloned())
+    };
+    let mqtt_port = app.printer.mqtt_addr.port().to_string();
+
+    let up = model.port.to_string();
+    let saved = app
+        .post(
+            "/admin/integrations",
+            Some(&admin),
+            &integration_fields(&app, &mqtt_port, &up),
+        )
+        .await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    app.wait_for(|| async { reachable().as_deref() == Some(b"ON") })
+        .await;
+    // The probe's list becomes the model choice, with the saved model selected.
+    let page = app
+        .get("/admin/integrations", Some(&admin))
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(page.contains(r#"<select name="model_name">"#), "{page}");
+    assert!(
+        page.contains(r#"<option value="vision" selected>vision</option>"#),
+        "{page}"
+    );
+    assert!(page.contains(r#"<option value="other-model">"#), "{page}");
+
+    // Load models asks with the form as it stands; a model the server dropped stays choosable.
+    let mut fields = integration_fields(&app, &mqtt_port, &up);
+    fields.retain(|(name, _)| *name != "model_name");
+    fields.push(("model_name", "gone-model"));
+    let loaded = app
+        .post("/admin/integrations/models", Some(&admin), &fields)
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        loaded.contains(r#"<option value="gone-model" selected>gone-model (not listed)</option>"#),
+        "{loaded}"
+    );
+    assert!(
+        loaded.contains(r#"<option value="other-model">"#),
+        "{loaded}"
+    );
+
+    // Saving probes again at once, so a server that went away shows straight off.
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let down = closed.local_addr().unwrap().port().to_string();
+    drop(closed);
+    app.post(
+        "/admin/integrations",
+        Some(&admin),
+        &integration_fields(&app, &mqtt_port, &down),
+    )
+    .await;
+    app.wait_for(|| async { reachable().as_deref() == Some(b"OFF") })
+        .await;
+    let fields = integration_fields(&app, &mqtt_port, &down);
+    let unreachable = app
+        .post("/admin/integrations/models", Some(&admin), &fields)
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(unreachable.contains("did not answer"), "{unreachable}");
+    assert!(
+        unreachable.contains(r#"<input name="model_name" value="vision">"#),
+        "the name can still be typed: {unreachable}"
+    );
+    assert!(
+        model.requests.lock().unwrap().is_empty(),
+        "a probe asks the model nothing"
+    );
 }
