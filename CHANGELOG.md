@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are recorded here, following
+[Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
+
+## Unreleased
+
+### Changed
+
+- The printer no longer runs its full bed levelling before every print. Whoever uploads a job
+  can ask for it with *Level the bed before printing*.
+
+### Added
+
+- Failure detection: while a print runs, a vision model on an OpenAI-compatible server looks at
+  the camera and the job's preview. When it calls the print failing several times in a row,
+  the dashboard shows the frame with a *False alarm* button, and the print can be paused
+  automatically. The model can sit on another network, reached through an SSH tunnel with a
+  key PrintHub generates. Set up on the new admin page *Integrations*.
+- Home Assistant over MQTT discovery: *Print failing* with the flagged frame as an image entity,
+  and whether the model is reachable.
+
+- Admins can give a job to another account from its page, finished jobs included. The filament
+  it used moves with it in the statistics.
+
+- The Docker image is rebuilt every Monday from fresh base images and packages, so
+  Debian security updates reach `:latest` without a code change.
+
+### Fixed
+
+- A finished print is no longer marked failed when the printer misses one request for its print
+  history at the end of the print. PrintHub asks up to three times.
+
+### Security
+
+- An open camera or live status view now closes when its login ends: on logout, when an admin
+  disables the account, or after a password change or reset.
