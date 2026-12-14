@@ -199,6 +199,7 @@ pub async fn logout(
     current: CurrentUser,
 ) -> Result<Response, AppError> {
     accounts::delete_session(&state.db, &current.token_hash).await?;
+    state.sessions_ended();
     let cookie = auth::clear_session_cookie(auth::is_https(&headers, state.config.trust_proxy));
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/login")).into_response())
 }
@@ -285,6 +286,8 @@ pub async fn redeem(
     .await
     {
         Ok(user_id) => {
+            // A reset link ended the user's other sessions.
+            state.sessions_ended();
             let cookie = start_session(&state, &headers, user_id).await?;
             Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response())
         }
@@ -369,6 +372,7 @@ pub async fn change_password(
             let hash = auth::hash_password(form.password).await?;
             accounts::set_password(&state.db, current.user.id, &hash, Some(&current.token_hash))
                 .await?;
+            state.sessions_ended();
             (
                 StatusCode::OK,
                 Some("Password changed. Other devices have been logged out.".to_owned()),

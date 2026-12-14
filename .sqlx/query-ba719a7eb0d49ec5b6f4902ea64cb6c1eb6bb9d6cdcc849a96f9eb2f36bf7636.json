@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE consumption SET user_id = ? WHERE job_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ba719a7eb0d49ec5b6f4902ea64cb6c1eb6bb9d6cdcc849a96f9eb2f36bf7636"
+}

@@ -198,16 +198,11 @@ struct HistoryRow {
     who: String,
 }
 
-#[derive(Deserialize)]
-pub struct SpoolOutcome {
-    done: Option<String>,
-}
-
 pub async fn spool_page(
     State(state): State<AppState>,
     current: CurrentUser,
     Path(id): Path<i64>,
-    Query(outcome): Query<SpoolOutcome>,
+    Query(outcome): Query<views::Outcome>,
 ) -> Result<Response, AppError> {
     let notice = outcome.done.as_deref().and_then(|code| match code {
         "created" => Some("Spool added."),

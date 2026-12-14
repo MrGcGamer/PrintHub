@@ -13,6 +13,7 @@ use super::{
     AppState,
     error::{AppError, render},
     session::AdminUser,
+    views::Outcome,
 };
 use crate::{
     accounts::User,
@@ -20,13 +21,6 @@ use crate::{
     schedule::{self, Rule, RuleKind},
     store,
 };
-
-/// Outcomes are fixed codes, so a crafted link cannot put text of the sender's choosing on the
-/// page.
-#[derive(Deserialize)]
-pub struct Outcome {
-    done: Option<String>,
-}
 
 #[derive(Template)]
 #[template(path = "schedule.html")]

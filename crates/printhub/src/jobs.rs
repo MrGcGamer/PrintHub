@@ -682,6 +682,32 @@ pub async fn move_queued(db: &Db, job_id: i64, earlier: bool) -> Result<bool, Jo
     Ok(true)
 }
 
+/// Gives a job, in any state, to another account, together with the filament its prints have
+/// used. Whose spools those were and what they cost stay as recorded. `false` if no such job.
+pub async fn transfer(db: &Db, job_id: i64, new_owner: i64) -> Result<bool, JobError> {
+    let mut tx = db.begin().await?;
+    let moved = sqlx::query!(
+        "UPDATE jobs SET owner_id = ? WHERE id = ?",
+        new_owner,
+        job_id
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if moved == 0 {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "UPDATE consumption SET user_id = ? WHERE job_id = ?",
+        new_owner,
+        job_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Ends a printing job and deducts its filament: all of it when done, the printed share
 /// otherwise (as an estimate).
 pub async fn finish(
@@ -695,6 +721,10 @@ pub async fn finish(
     let tools = tools(db, job.id).await?;
     let mut tx = db.begin().await?;
     transition(&mut *tx, job.id, JobState::Printing, outcome, error, now).await?;
+    // Read again under the write lock: an admin may have transferred the job since `job` was read.
+    let owner = sqlx::query_scalar!("SELECT owner_id FROM jobs WHERE id = ?", job.id)
+        .fetch_one(&mut *tx)
+        .await?;
     let (kind, share) = match outcome {
         JobState::Done => (ConsumptionKind::Print, 1.0),
         _ => (
@@ -712,7 +742,7 @@ pub async fn finish(
         }
         let entry = inventory::Entry {
             spool_id,
-            user_id: job.owner_id(),
+            user_id: owner,
             job_id: Some(job.id),
             kind,
             grams,

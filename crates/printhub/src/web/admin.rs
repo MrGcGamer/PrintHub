@@ -11,7 +11,7 @@ use super::{
     AppState,
     error::{AppError, render},
     session::AdminUser,
-    views::format_time,
+    views::{Outcome, format_time},
 };
 use crate::{
     accounts::{self, AccountError, Permission, Role, User},
@@ -55,14 +55,6 @@ struct InviteRow {
 struct LinkNotice {
     what: String,
     url: String,
-}
-
-/// Outcomes are passed as fixed codes rather than free text, so a crafted link cannot make
-/// the page display a message of the sender's choosing.
-#[derive(Deserialize)]
-pub struct Outcome {
-    done: Option<String>,
-    problem: Option<String>,
 }
 
 fn done_message(code: &str) -> Option<&'static str> {
@@ -209,7 +201,10 @@ pub async fn set_disabled(
     }
     Ok(
         match accounts::set_disabled(&state.db, id, form.disabled).await {
-            Ok(()) if form.disabled => Redirect::to("/admin/users?done=disabled"),
+            Ok(()) if form.disabled => {
+                state.sessions_ended();
+                Redirect::to("/admin/users?done=disabled")
+            }
             Ok(()) => Redirect::to("/admin/users?done=enabled"),
             Err(AccountError::LastAdmin) => Redirect::to("/admin/users?problem=last-admin"),
             Err(err) => return Err(err.into()),

@@ -298,6 +298,55 @@ impl App {
         .expect("the tray accepts a spool");
     }
 
+    /// A G-code job of `owner`'s, now printing, that needs 100 g from `spool`: as `finish`
+    /// will be handed it by the dispatcher.
+    async fn printing_job(&self, owner: i64, spool: i64) -> jobs::Job {
+        let now = store::now();
+        let job = jobs::create(
+            &self.db,
+            &jobs::NewJob {
+                owner_id: owner,
+                name: "benchy.gcode",
+                source: jobs::Source::Gcode,
+                process_profile: None,
+                filament_profile: None,
+                supports: None,
+                infill_percent: None,
+                scale_percent: None,
+                level_bed: false,
+            },
+            now - 3600,
+        )
+        .await
+        .unwrap();
+        let info = gcode::GcodeInfo {
+            printer_model: String::new(),
+            nozzle: String::new(),
+            plate: String::new(),
+            estimated_seconds: Some(1800),
+            layers: Some(10),
+            tools: vec![gcode::ToolUse {
+                index: 0,
+                material: "PLA".into(),
+                color: "#2850DF".into(),
+                grams: 100.0,
+            }],
+        };
+        jobs::store_gcode_info(&self.db, job, &info, Some(spool))
+            .await
+            .unwrap();
+        for (from, to) in [
+            (JobState::AwaitingConfirm, JobState::Queued),
+            (JobState::Queued, JobState::Uploading),
+            (JobState::Uploading, JobState::Printing),
+        ] {
+            jobs::transition(&self.db, job, from, to, None, now - 1800)
+                .await
+                .unwrap();
+        }
+        jobs::get(&self.db, job).await.unwrap().unwrap()
+    }
+
     async fn wait_for_job(&self, id: i64, done: impl Fn(&jobs::Job) -> bool) -> jobs::Job {
         timeout(WAIT, async {
             loop {
@@ -1003,6 +1052,9 @@ async fn gcode_job_prints_from_its_spool_and_deducts_filament() {
         "the bed cannot be cleared under a running print: {printing}"
     );
 
+    // The printer ends quietly, so only its history says the print finished; a missed reply or
+    // two must not turn that into a failure.
+    app.printer.fail_history_requests(2);
     app.printer.complete_print();
     app.wait_for_job(job_id, |job| job.state == JobState::Done)
         .await;
@@ -1485,51 +1537,8 @@ async fn statistics_show_whose_filament_was_used_and_what_is_owed() {
     let spool: i64 = id_of(&spool_path).parse().unwrap();
 
     // Alex prints 100 g from Sam's spool, which cost 19.99 for 1000 g.
-    let now = store::now();
-    let job = jobs::create(
-        &app.db,
-        &jobs::NewJob {
-            owner_id: alex_id.parse().unwrap(),
-            name: "benchy.gcode",
-            source: jobs::Source::Gcode,
-            process_profile: None,
-            filament_profile: None,
-            supports: None,
-            infill_percent: None,
-            scale_percent: None,
-            level_bed: false,
-        },
-        now - 3600,
-    )
-    .await
-    .unwrap();
-    let info = gcode::GcodeInfo {
-        printer_model: String::new(),
-        nozzle: String::new(),
-        plate: String::new(),
-        estimated_seconds: Some(1800),
-        layers: Some(10),
-        tools: vec![gcode::ToolUse {
-            index: 0,
-            material: "PLA".into(),
-            color: "#2850DF".into(),
-            grams: 100.0,
-        }],
-    };
-    jobs::store_gcode_info(&app.db, job, &info, Some(spool))
-        .await
-        .unwrap();
-    for (from, to) in [
-        (JobState::AwaitingConfirm, JobState::Queued),
-        (JobState::Queued, JobState::Uploading),
-        (JobState::Uploading, JobState::Printing),
-    ] {
-        jobs::transition(&app.db, job, from, to, None, now - 1800)
-            .await
-            .unwrap();
-    }
-    let printing = jobs::get(&app.db, job).await.unwrap().unwrap();
-    jobs::finish(&app.db, &printing, JobState::Done, 100, None, now)
+    let printing = app.printing_job(alex_id.parse().unwrap(), spool).await;
+    jobs::finish(&app.db, &printing, JobState::Done, 100, None, store::now())
         .await
         .unwrap();
 
@@ -1843,4 +1852,137 @@ async fn admins_see_and_delete_what_jobs_keep_on_disk() {
         JobState::Cancelled,
         "the job itself stays"
     );
+}
+
+#[tokio::test]
+async fn admins_give_a_finished_job_and_its_filament_to_someone_else() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let sam = app.member("sam").await;
+    app.member("kim").await;
+    app.member("alex").await;
+    app.member("gone").await;
+    let id = |name: &'static str| {
+        let db = app.db.clone();
+        async move {
+            accounts::login_record(&db, name)
+                .await
+                .unwrap()
+                .unwrap()
+                .0
+                .id
+        }
+    };
+    let (kim_id, alex_id, gone_id) = (id("kim").await, id("alex").await, id("gone").await);
+    accounts::set_disabled(&app.db, gone_id, true)
+        .await
+        .unwrap();
+    let spool_path = app
+        .add_spool(&sam, &spool_fields("PLA", "Blue", "#2850DF"))
+        .await;
+    let spool: i64 = id_of(&spool_path).parse().unwrap();
+
+    // Kim starts a print of 100 g from Sam's spool that was really for Alex. An admin gives it
+    // to Alex while it prints: the filament it then records follows, though the print was
+    // read before the transfer.
+    let printing = app.printing_job(kim_id, spool).await;
+    let job = printing.id;
+    assert!(jobs::transfer(&app.db, job, alex_id).await.unwrap());
+    jobs::finish(&app.db, &printing, JobState::Done, 100, None, store::now())
+        .await
+        .unwrap();
+    let stats = app.get("/stats", Some(&admin)).await.text().await.unwrap();
+    assert!(stats.contains("alex owes sam"), "{stats}");
+
+    let job_path = format!("/jobs/{job}");
+    let transfer = format!("{job_path}/owner");
+    let page = app.get(&job_path, Some(&sam)).await.text().await.unwrap();
+    assert!(!page.contains(&transfer), "members are not offered it");
+    let page = app.get(&job_path, Some(&admin)).await.text().await.unwrap();
+    assert!(page.contains(&transfer), "{page}");
+    assert!(
+        !page.contains(">gone<"),
+        "disabled accounts are not offered"
+    );
+
+    let kim = kim_id.to_string();
+    assert_eq!(
+        app.post(&transfer, Some(&sam), &[("owner", &kim)])
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    for refused in [gone_id.to_string(), "999".to_owned()] {
+        assert_eq!(
+            app.post(&transfer, Some(&admin), &[("owner", &refused)])
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    let moved = app.post(&transfer, Some(&admin), &[("owner", &kim)]).await;
+    assert_eq!(
+        moved.headers()[LOCATION],
+        format!("{job_path}?done=transferred")
+    );
+    let owner = jobs::get(&app.db, job).await.unwrap().unwrap().owner_id();
+    assert_eq!(owner, Some(kim_id), "a finished job moves too");
+    let stats = app.get("/stats", Some(&admin)).await.text().await.unwrap();
+    assert!(stats.contains("kim owes sam"), "{stats}");
+    assert!(!stats.contains("alex owes sam"), "{stats}");
+}
+
+#[tokio::test]
+async fn streams_close_when_their_session_ends() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let sam = app.member("sam").await;
+    let sam_id = accounts::login_record(&app.db, "sam")
+        .await
+        .unwrap()
+        .unwrap()
+        .0
+        .id;
+    let open = |path: &'static str, cookie: String| {
+        let app = &app;
+        async move {
+            let response = app.get(path, Some(&cookie)).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let mut stream = response.bytes_stream();
+            timeout(WAIT, stream.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            stream
+        }
+    };
+    async fn ended(mut stream: impl futures::Stream + Unpin) -> bool {
+        timeout(WAIT, async { while stream.next().await.is_some() {} })
+            .await
+            .is_ok()
+    }
+    let sams = [
+        open("/camera/stream", sam.clone()).await.boxed(),
+        open("/events/printer", sam.clone()).await.boxed(),
+    ];
+    let mut admins_camera = open("/camera/stream", admin.clone()).await;
+
+    let disabled = app
+        .post(
+            &format!("/admin/users/{sam_id}/disabled"),
+            Some(&admin),
+            &[("disabled", "true")],
+        )
+        .await;
+    assert_eq!(disabled.status(), StatusCode::SEE_OTHER);
+    for stream in sams {
+        assert!(ended(stream).await, "a disabled user's stream closes");
+    }
+    timeout(WAIT, admins_camera.next())
+        .await
+        .expect("other people keep watching")
+        .unwrap()
+        .unwrap();
 }

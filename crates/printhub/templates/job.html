@@ -30,6 +30,17 @@
     </dd>
     {% endif %}
   </dl>
+  {% if !owners.is_empty() %}
+  <form method="post" action="/jobs/{{ job.id }}/owner" class="inline-form">
+    <label>Give this job to
+      <select id="job-owner" name="owner" required hx-preserve>
+        <option value="">Choose an account</option>
+        {% for owner in owners %}<option value="{{ owner.value }}"{% if owner.selected %} selected{% endif %}>{{ owner.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="secondary">Transfer</button>
+  </form>
+  {% endif %}
 </section>
 {% if !tools.is_empty() %}
 <section class="panel">

@@ -23,7 +23,25 @@ use crate::{
     accounts::{self, Permission},
     camera,
     jobs::{self, JobState},
+    store,
 };
+
+/// Resolves once the session a stream was opened with no longer holds: logged out, expired,
+/// or its user disabled or given a new password. Streams never end on their own, so without
+/// this a revoked browser tab would keep watching.
+fn session_ended(state: AppState, token_hash: Vec<u8>) -> impl Future<Output = ()> {
+    // Subscribed now rather than on first poll, and checked once at the start, so a session
+    // ended while the stream was being set up is not missed.
+    let mut ended = state.sessions_ended.subscribe();
+    ended.mark_changed();
+    async move {
+        while ended.changed().await.is_ok() {
+            if let Ok(None) = accounts::session_user(&state.db, &token_hash, store::now()).await {
+                return;
+            }
+        }
+    }
+}
 
 #[derive(Template)]
 #[template(path = "printer_card.html")]
@@ -47,6 +65,7 @@ pub async fn printer_events(
     current: CurrentUser,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let user = current.user;
+    let ended = session_ended(state.clone(), current.token_hash);
     // A failed lookup only hides the buttons; `control` checks the permission again.
     let may_control = accounts::has_permission(&state.db, &user, Permission::ControlPrint)
         .await
@@ -85,7 +104,7 @@ pub async fn printer_events(
                 Ok(Event::default().event("printer").data(html))
             }
         });
-    Sse::new(stream).keep_alive(KeepAlive::default())
+    Sse::new(futures::StreamExt::take_until(stream, ended)).keep_alive(KeepAlive::default())
 }
 
 /// Admins and `ControlPrint` holders control any print; everybody else only a print of their
@@ -132,9 +151,10 @@ fn notice(class: &str, text: &str) -> Result<Response, AppError> {
 
 pub async fn camera_stream(
     State(state): State<AppState>,
-    _current: CurrentUser,
+    current: CurrentUser,
 ) -> Result<Response, AppError> {
     let hub = state.camera.clone().ok_or(AppError::NotFound)?;
+    let ended = session_ended(state.clone(), current.token_hash);
     let frames = futures::stream::unfold(hub.watch(), |mut viewer| async move {
         let frame = viewer.next_frame().await?;
         Some((Ok::<_, Infallible>(camera::multipart_part(&frame)), viewer))
@@ -147,7 +167,7 @@ pub async fn camera_stream(
             ),
             (header::CACHE_CONTROL, "no-store".to_owned()),
         ],
-        Body::from_stream(frames),
+        Body::from_stream(futures::StreamExt::take_until(frames, ended)),
     )
         .into_response())
 }

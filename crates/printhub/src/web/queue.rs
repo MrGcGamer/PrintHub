@@ -18,7 +18,7 @@ use super::{
     AppState,
     error::{AppError, render},
     session::{AdminUser, CurrentUser},
-    views,
+    views::{self, Outcome},
 };
 use crate::{
     accounts::{self, Permission, User},
@@ -47,13 +47,6 @@ fn owner_name(job: &Job) -> String {
 fn estimate(job: &Job) -> String {
     job.estimated_seconds
         .map_or_else(String::new, views::human_duration)
-}
-
-/// Outcomes are fixed codes, as on the users page, so a crafted link cannot put text of the
-/// sender's choosing on the page.
-#[derive(Deserialize)]
-pub struct Outcome {
-    done: Option<String>,
 }
 
 #[derive(Template)]
@@ -645,6 +638,8 @@ struct JobPage {
     user: Option<User>,
     job: JobView,
     tools: Vec<ToolRow>,
+    /// Accounts an admin can give the job to; empty for everybody else.
+    owners: Vec<Choice>,
     confirm: bool,
     blocked: Option<String>,
     notice: Option<&'static str>,
@@ -693,6 +688,7 @@ pub async fn job_page(
 ) -> Result<Response, AppError> {
     let notice = outcome.done.as_deref().and_then(|code| match code {
         "stopping" => Some("Stop sent to the printer."),
+        "transferred" => Some("Owner changed."),
         _ => None,
     });
     job_detail(&state, current.user, id, notice, None).await
@@ -787,6 +783,20 @@ async fn job_detail(
         StatusCode::OK
     };
     let has_gcode = exists(&jobs::gcode_path(&state.config.data_dir, id)).await;
+    let owners = if user.is_admin() {
+        accounts::users(&state.db)
+            .await?
+            .into_iter()
+            .filter(|account| !account.disabled)
+            .map(|account| Choice {
+                selected: job.owner_id() == Some(account.id),
+                value: account.id.to_string(),
+                name: account.username,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let page = JobPage {
         job: JobView {
             id: job.id,
@@ -816,6 +826,7 @@ async fn job_detail(
         },
         user: Some(user),
         tools: tool_rows,
+        owners,
         confirm,
         blocked,
         notice,
@@ -1061,6 +1072,28 @@ pub async fn move_job(
     jobs::move_queued(&state.db, id, form.direction == "up").await?;
     state.queue_changed.notify_one();
     Ok(Redirect::to("/jobs").into_response())
+}
+
+#[derive(Deserialize)]
+pub struct TransferForm {
+    owner: i64,
+}
+
+pub async fn transfer_job(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    UrlPath(id): UrlPath<i64>,
+    Form(form): Form<TransferForm>,
+) -> Result<Response, AppError> {
+    let owner = accounts::user(&state.db, form.owner)
+        .await?
+        .filter(|account| !account.disabled)
+        .ok_or_else(|| AppError::BadRequest("Choose an enabled account.".into()))?;
+    if !jobs::transfer(&state.db, id, owner.id).await? {
+        return Err(AppError::NotFound);
+    }
+    tracing::info!(username = %admin.user.username, job = id, owner = %owner.username, "job transferred");
+    Ok(Redirect::to(&format!("/jobs/{id}?done=transferred")).into_response())
 }
 
 pub async fn mark_bed_clear(

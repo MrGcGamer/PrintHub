@@ -1,5 +1,7 @@
 //! Display-ready values for templates, so templates hold no formatting logic.
 
+use serde::Deserialize;
+
 use crate::{
     accounts::User,
     cc2::{
@@ -9,6 +11,15 @@ use crate::{
     inventory::{self, Binding, Spool},
     jobs::MountedNozzle,
 };
+
+/// What a redirect tells the page it lands on, as `?done=` and `?problem=`. Pages map these
+/// fixed codes to their own text, so a crafted link cannot put text of the sender's choosing on
+/// the page.
+#[derive(Deserialize)]
+pub struct Outcome {
+    pub done: Option<String>,
+    pub problem: Option<String>,
+}
 
 pub struct PrinterCard {
     pub connected: bool,

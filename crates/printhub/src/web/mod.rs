@@ -90,6 +90,7 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}/cancel", post(queue::cancel_job))
         .route("/jobs/{id}/requeue", post(queue::requeue_job))
         .route("/jobs/{id}/move", post(queue::move_job))
+        .route("/jobs/{id}/owner", post(queue::transfer_job))
         .route("/stats", get(stats::stats_page))
         .route("/stats/users/{id}", get(stats::user_stats_page))
         .route("/stats/settlements", post(stats::record_payment))

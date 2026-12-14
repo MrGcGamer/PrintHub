@@ -32,6 +32,8 @@ const SETTLE: Duration = Duration::from_millis(500);
 const START_GRACE_SECS: i64 = 120;
 /// Enough history to find a print that just ended, even with a few prints started elsewhere.
 const HISTORY_PAGE: i64 = 10;
+/// One missed reply must not turn a finished print into a failed one.
+const HISTORY_ATTEMPTS: u32 = 3;
 
 /// Everything `jobs::check_start` needs besides the job, loaded once for a pass over the queue.
 pub struct Readiness {
@@ -194,11 +196,17 @@ async fn step(state: &AppState, seen_printing: &mut HashSet<i64>) -> Result<(), 
 /// entry for it.
 async fn recorded_outcome(state: &AppState, job: &Job) -> Option<i64> {
     let client = state.printer.client()?;
-    let history = match client.task_history(HISTORY_PAGE).await {
-        Ok(history) => history,
-        Err(err) => {
-            tracing::warn!(job = job.id, %err, "reading the print history failed");
-            return None;
+    let mut attempt = 1;
+    let history = loop {
+        match client.task_history(HISTORY_PAGE).await {
+            Ok(history) => break history,
+            Err(err) => {
+                tracing::warn!(job = job.id, attempt, %err, "reading the print history failed");
+                if attempt == HISTORY_ATTEMPTS {
+                    return None;
+                }
+                attempt += 1;
+            }
         }
     };
     let filename = job.printer_filename();

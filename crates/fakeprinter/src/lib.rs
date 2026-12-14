@@ -79,6 +79,8 @@ struct PrinterState {
     started: Vec<Value>,
     /// Finished prints, newest last, as method 1036 reports them.
     history: Vec<Value>,
+    /// How many history requests (1036) to refuse before answering again.
+    history_failures: u32,
     led: i64,
     /// `[temperature, target]`.
     extruder: [f64; 2],
@@ -177,6 +179,11 @@ impl FakePrinter {
 
     pub fn set_registration_reply(&self, reply: &str) {
         self.shared.state.lock().unwrap().registration_reply = reply.to_owned();
+    }
+
+    /// Refuses the next `count` history requests, as a printer busy at the end of a print might.
+    pub fn fail_history_requests(&self, count: u32) {
+        self.shared.state.lock().unwrap().history_failures = count;
     }
 
     pub fn set_answer_pings(&self, answer: bool) {
@@ -312,6 +319,7 @@ impl PrinterState {
             uploads: Vec::new(),
             started: Vec::new(),
             history: Vec::new(),
+            history_failures: 0,
             led: 0,
             extruder: [AMBIENT, 0.0],
             heater_bed: [AMBIENT, 0.0],
@@ -524,6 +532,10 @@ impl Shared {
                 }),
                 None,
             ),
+            1036 if state.history_failures > 0 => {
+                state.history_failures -= 1;
+                (json!({"error_code": 1}), None)
+            }
             1036 => {
                 let mut tasks = state.history.clone();
                 tasks.reverse();

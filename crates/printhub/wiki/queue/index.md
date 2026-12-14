@@ -44,6 +44,10 @@ spool is ready.
 Admins move queued jobs up and down with the arrows. A job queued again, by a retry, goes to the
 back.
 
+An admin can give a job to another account on its page, also after it has ended, for a print
+someone started for somebody else. The filament it used moves with it in the statistics. For
+someone without an account yet, send them an invite first.
+
 ## Files
 
 A job's page links its files under *Files*: the model as uploaded, and the G-code, once there is

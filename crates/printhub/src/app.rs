@@ -52,6 +52,9 @@ pub struct Shared {
     pub file_layers: watch::Sender<Option<FileLayers>>,
     /// Wakes the dispatcher after a change it would otherwise only notice on its next tick.
     pub queue_changed: Notify,
+    /// Bumped by whatever ends sessions, so open camera and status streams check whether theirs
+    /// still holds. Call `sessions_ended()` after logging out, disabling or a password change.
+    pub sessions_ended: watch::Sender<()>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,6 +110,7 @@ impl AppState {
             nozzle: watch::Sender::new(nozzle),
             file_layers: watch::Sender::new(None),
             queue_changed: Notify::new(),
+            sessions_ended: watch::Sender::new(()),
         })))
     }
 
@@ -145,6 +149,11 @@ impl AppState {
             changed
         });
         Ok(())
+    }
+
+    /// Call after ending sessions: open streams then check their own and close if it is gone.
+    pub fn sessions_ended(&self) {
+        self.sessions_ended.send_replace(());
     }
 
     /// Call after recording a nozzle. Wakes the dispatcher: a job held for another nozzle may
@@ -204,7 +213,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
 /// The work that runs beside the web server for the life of the process. The integration
 /// tests start the same set, so a task added here is exercised there too.
 pub fn spawn_tasks(state: &AppState) {
-    tokio::spawn(purge_expired(state.db.clone()));
+    tokio::spawn(purge_expired(state.clone()));
     tokio::spawn(unbind_emptied_trays(state.clone()));
     tokio::spawn(dispatcher::run(state.clone()));
 }
@@ -303,12 +312,13 @@ async fn bootstrap_admin(db: &Db, config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn purge_expired(db: Db) {
+async fn purge_expired(state: AppState) {
     let mut hourly = tokio::time::interval(Duration::from_secs(3600));
     loop {
         hourly.tick().await;
-        if let Err(err) = accounts::purge_expired(&db, store::now()).await {
-            tracing::warn!(%err, "purging expired sessions failed");
+        match accounts::purge_expired(&state.db, store::now()).await {
+            Ok(()) => state.sessions_ended(),
+            Err(err) => tracing::warn!(%err, "purging expired sessions failed"),
         }
     }
 }

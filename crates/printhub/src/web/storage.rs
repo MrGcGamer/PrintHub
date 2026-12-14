@@ -5,14 +5,13 @@ use axum::{
     extract::{Path, Query, State},
     response::{IntoResponse, Redirect, Response},
 };
-use serde::Deserialize;
 
 use super::{
     AppState,
     error::{AppError, render},
     queue::exists,
     session::AdminUser,
-    views,
+    views::{self, Outcome},
 };
 use crate::{accounts::User, jobs, store};
 
@@ -38,14 +37,6 @@ struct StoredRow {
     preview: bool,
     /// Files of a job still in the queue or printing are not offered for deletion.
     removable: bool,
-}
-
-/// Outcomes are fixed codes, so a crafted link cannot put text of the sender's choosing on the
-/// page.
-#[derive(Deserialize)]
-pub struct Outcome {
-    done: Option<String>,
-    problem: Option<String>,
 }
 
 pub async fn storage_page(
