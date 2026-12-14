@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod app;
 pub mod auth;
 pub mod camera;
+pub mod camera_view;
 pub mod cc2;
 pub mod config;
 pub mod detector;

@@ -30,6 +30,7 @@ tokio.workspace = true
 tokio-stream.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+zune-jpeg.workspace = true
 
 [dev-dependencies]
 fakeprinter = { path = "../fakeprinter" }

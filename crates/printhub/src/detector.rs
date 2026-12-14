@@ -9,13 +9,19 @@ use serde_json::{Value, json};
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
+use tokio::sync::Mutex;
+
 use crate::{
     accounts::User,
     app::AppState,
+    camera::{CameraError, CameraHub},
+    camera_view,
     cc2::{LinkState, PrinterSnapshot, model::MachineState},
     integrations::Settings,
     jobs::{self, Job, JobError, JobState},
-    preview, store, tunnel,
+    preview,
+    printer::PrinterLink,
+    store, tunnel,
 };
 
 /// How often the detector looks again while there is nothing to check.
@@ -25,14 +31,35 @@ const MIN_LAYER: i64 = 2;
 /// A large model on a Mac can take a while, longer still with its reasoning on.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_TOKENS: u32 = 2048;
+/// How long the camera gets to adjust its exposure after the light comes on (said by the user;
+/// not measured).
+pub const LIGHT_WARMUP: Duration = Duration::from_secs(12);
+const FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// One picture at a time: otherwise a second check could take its picture just after the first
+/// switched the light back off.
+static LIGHTING: Mutex<()> = Mutex::const_new(());
+
+/// With `camera_view`'s two pictures.
+const CAMERA_PROMPT: &str = "You are watching a 3D printer (FDM) through its chamber camera. The \
+first image is the camera's view, cropped around the part being printed. The second image is a \
+drawing from the same camera position of what should be on the bed at this point of the print: \
+the layers printed so far, with support structures in a lighter colour, on a plain background. \
+Lighting, colours and fine detail differ, and the photo also shows the real surroundings and \
+the nozzle. Decide whether the print has failed: spaghetti (loose, tangled strands of \
+filament), the part detached from the bed, moved or knocked over, a large blob of plastic \
+around the nozzle, or printing into mid-air. Answer with JSON only: {\"failing\": true or \
+false, \"reason\": \"one short sentence\"}";
+
+/// When the camera view cannot be drawn: the whole frame and, with a job, the queue's preview.
 const PROMPT: &str = "You are watching a 3D printer (FDM) through its camera. The first image \
 is the current camera view of a print in progress, so the part is only partly printed. The \
-second image, if present, is a render of the finished part, for its shape. Decide whether the \
-print has failed: spaghetti (loose, tangled strands of filament), the part detached from the \
-bed or knocked over, a large blob of plastic around the nozzle, or printing into mid-air. \
-Normal partial progress, supports, brims and purge lines are not failures. Answer with JSON \
-only: {\"failing\": true or false, \"reason\": \"one short sentence\"}";
+second image, if present, is a render of the finished part, for its shape; it leaves out \
+support structures. Decide whether the print has failed: spaghetti (loose, tangled strands of \
+filament), the part detached from the bed or knocked over, a large blob of plastic around the \
+nozzle, or printing into mid-air. Normal partial progress, supports, brims and purge lines are \
+not failures. Answer with JSON only: {\"failing\": true or false, \"reason\": \"one short \
+sentence\"}";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -95,6 +122,8 @@ pub struct DetectorStatus {
     pub streak: (i64, u32),
     /// Latched until the print ends or somebody calls it a false alarm.
     pub alert: Option<Alert>,
+    /// The admin page's last *Test the model now*: when it started, and its result once in.
+    pub last_test: Option<(i64, Option<String>)>,
 }
 
 /// The streak after `verdict`, whether that raises the alert, and when to look next.
@@ -148,45 +177,100 @@ pub fn printing_now(snapshot: &PrinterSnapshot, job: &Job) -> bool {
     }
 }
 
+/// A camera frame with the chamber light on. A light that was off is switched on `warmup` before
+/// the picture, with the stream open so the camera adjusts, and off again afterwards.
+// shortcut: somebody switching the light on during the warm-up finds it off again afterwards;
+// fine while checks are minutes apart.
+pub async fn frame_in_light(
+    printer: &PrinterLink,
+    camera: &CameraHub,
+    warmup: Duration,
+) -> Result<Bytes, CameraError> {
+    let _one = LIGHTING.lock().await;
+    let snapshot = printer.snapshot();
+    let was_off = snapshot.link == LinkState::Registered
+        && snapshot
+            .status
+            .as_ref()
+            .is_some_and(|status| status.led.status == 0);
+    let mut viewer = camera.watch();
+    let switched = match printer.client() {
+        Some(client) if was_off => match client.set_light(true).await {
+            Ok(()) => {
+                tokio::time::sleep(warmup).await;
+                Some(client)
+            }
+            Err(err) => {
+                tracing::warn!(%err, "switching the light on for a failure check failed");
+                None
+            }
+        },
+        _ => None,
+    };
+    let frame = match tokio::time::timeout(FRAME_TIMEOUT, viewer.next_frame()).await {
+        Ok(Some(frame)) => Ok(frame),
+        Ok(None) => Err(CameraError::Ended),
+        Err(_) => Err(CameraError::Timeout(FRAME_TIMEOUT)),
+    };
+    if let Some(client) = switched
+        && let Err(err) = client.set_light(false).await
+    {
+        tracing::warn!(%err, "switching the light back off after a failure check failed");
+    }
+    frame
+}
+
 /// One look at the print: the frame it judged, if any, and the verdict.
 pub async fn check(state: &AppState, s: &Settings, job: Option<&Job>) -> (Option<Bytes>, Verdict) {
     let Some(camera) = &state.camera else {
         return (None, Verdict::NoFrame("the camera is turned off".into()));
     };
-    let frame = match camera
-        .snapshot(Duration::from_secs(2), Duration::from_secs(10))
-        .await
-    {
+    let frame = match frame_in_light(&state.printer, camera, LIGHT_WARMUP).await {
         Ok(frame) => frame,
         Err(err) => return (None, Verdict::NoFrame(err.to_string())),
     };
-    let preview = match job {
-        Some(job) => preview::for_job(&state.config.data_dir, job.id)
-            .await
-            .unwrap_or_else(|err| {
-                tracing::warn!(job = job.id, %err, "no preview for the failure check");
-                None
-            }),
+    let data_dir = &state.config.data_dir;
+    let layer = state
+        .printer
+        .snapshot()
+        .status
+        .map_or(0, |status| status.print_status.current_layer);
+    let views = match job {
+        Some(job) => camera_view::for_check(data_dir, job.id, layer, &frame).await,
         None => None,
     };
-    let verdict = ask(state, s, &frame, preview.as_deref()).await;
+    let (prompt, images) = match views {
+        Some(views) => (
+            CAMERA_PROMPT,
+            vec![("image/png", views.frame), ("image/png", views.drawing)],
+        ),
+        None => {
+            let mut images = vec![("image/jpeg", frame.to_vec())];
+            if let Some(job) = job {
+                match preview::for_job(data_dir, job.id).await {
+                    Ok(Some(png)) => images.push(("image/png", png)),
+                    Ok(None) => {}
+                    Err(err) => {
+                        tracing::warn!(job = job.id, %err, "no preview for the failure check")
+                    }
+                }
+            }
+            (PROMPT, images)
+        }
+    };
+    let verdict = ask(state, s, prompt, &images).await;
     (Some(frame), verdict)
 }
 
-async fn ask(state: &AppState, s: &Settings, frame: &[u8], preview: Option<&[u8]>) -> Verdict {
+async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<u8>)]) -> Verdict {
     let dir = tunnel::ssh_dir(&state.config.data_dir);
     let tunnel = match tunnel::open(&dir, s).await {
         Ok(tunnel) => tunnel,
         Err(err) => return Verdict::Unreachable(err.to_string()),
     };
     let image = |mime: &str, bytes: &[u8]| json!({"type": "image_url", "image_url": {"url": format!("data:{mime};base64,{}", BASE64.encode(bytes))}});
-    let mut content = vec![
-        json!({"type": "text", "text": PROMPT}),
-        image("image/jpeg", frame),
-    ];
-    if let Some(preview) = preview {
-        content.push(image("image/png", preview));
-    }
+    let mut content = vec![json!({"type": "text", "text": prompt})];
+    content.extend(images.iter().map(|(mime, bytes)| image(mime, bytes)));
     let body = json!({
         "model": s.model_name,
         "temperature": 0,

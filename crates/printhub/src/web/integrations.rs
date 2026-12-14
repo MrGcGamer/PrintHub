@@ -23,7 +23,7 @@ use crate::{
     detector::{self, Alert},
     integrations::{self, Settings, valid_host, valid_user},
     jobs::{self, JobState},
-    tunnel,
+    store, tunnel,
 };
 
 #[derive(Template)]
@@ -41,15 +41,41 @@ struct IntegrationsPage {
     fingerprints: String,
     status_line: String,
     notice: Option<&'static str>,
-    test_result: Option<String>,
+    test: TestResult,
     error: Option<String>,
+}
+
+/// The outcome of *Test the model now*. While the test runs it asks for itself again every two
+/// seconds, so the answer appears without a reload and survives leaving the page.
+#[derive(Template)]
+#[template(path = "integrations_test.html")]
+struct TestResult {
+    at: String,
+    running: bool,
+    result: Option<String>,
+}
+
+impl TestResult {
+    fn of(state: &AppState) -> Self {
+        match state.detector.borrow().last_test.clone() {
+            Some((started, result)) => Self {
+                at: format_time(started),
+                running: result.is_none(),
+                result,
+            },
+            None => Self {
+                at: String::new(),
+                running: false,
+                result: None,
+            },
+        }
+    }
 }
 
 async fn view(
     state: &AppState,
     user: User,
     notice: Option<&'static str>,
-    test_result: Option<String>,
     error: Option<String>,
 ) -> Result<Response, AppError> {
     let s = state.integrations.borrow().clone();
@@ -88,7 +114,7 @@ async fn view(
         status_line,
         s,
         notice,
-        test_result,
+        test: TestResult::of(state),
         error: error.clone(),
     };
     let code = if error.is_some() {
@@ -111,7 +137,7 @@ pub async fn integrations_page(
         }
         _ => None,
     });
-    view(&state, admin.user, notice, None, None).await
+    view(&state, admin.user, notice, None).await
 }
 
 /// Checkboxes are sent only when ticked. Secrets left blank keep the stored value.
@@ -208,7 +234,7 @@ pub async fn save(
     let current = state.integrations.borrow().clone();
     let settings = match form.settings(&current) {
         Ok(settings) => settings,
-        Err(error) => return view(&state, admin.user, None, None, Some(error)).await,
+        Err(error) => return view(&state, admin.user, None, Some(error)).await,
     };
     integrations::save(&state.db, &settings).await?;
     state.integrations.send_replace(settings);
@@ -216,34 +242,55 @@ pub async fn save(
     Ok(Redirect::to("/admin/integrations?done=saved").into_response())
 }
 
-/// One check against the current camera frame, shown here and nowhere else: it neither counts
-/// towards an alert nor reaches Home Assistant.
-pub async fn test(
+/// Starts one check against the current camera frame, in the background so it finishes even
+/// if the admin leaves the page. It neither counts towards an alert nor reaches Home Assistant.
+pub async fn start_test(
     State(state): State<AppState>,
-    AdminUser(admin): AdminUser,
+    AdminUser(_admin): AdminUser,
 ) -> Result<Response, AppError> {
-    let settings = state.integrations.borrow().clone();
-    if settings.model_host.is_empty() || settings.model_name.is_empty() {
-        let error = "Save the model's host and name first.".to_owned();
-        return view(&state, admin.user, None, None, Some(error)).await;
+    let running = matches!(state.detector.borrow().last_test, Some((_, None)));
+    if !running {
+        let settings = state.integrations.borrow().clone();
+        let job = jobs::in_state(&state.db, JobState::Printing)
+            .await?
+            .into_iter()
+            .next();
+        state
+            .detector
+            .send_modify(|status| status.last_test = Some((store::now(), None)));
+        let state = state.clone();
+        tokio::spawn(async move {
+            let result = if settings.model_host.is_empty() || settings.model_name.is_empty() {
+                "Save the model's host and name first.".to_owned()
+            } else {
+                let started = Instant::now();
+                let (_, verdict) = detector::check(&state, &settings, job.as_ref()).await;
+                format!(
+                    "{} ({:.1} s{})",
+                    verdict.describe(),
+                    started.elapsed().as_secs_f64(),
+                    if job.is_some() {
+                        ", with the job's preview"
+                    } else {
+                        ""
+                    }
+                )
+            };
+            state.detector.send_modify(|status| {
+                if let Some((_, slot)) = &mut status.last_test {
+                    *slot = Some(result);
+                }
+            });
+        });
     }
-    let job = jobs::in_state(&state.db, JobState::Printing)
-        .await?
-        .into_iter()
-        .next();
-    let started = Instant::now();
-    let (_, verdict) = detector::check(&state, &settings, job.as_ref()).await;
-    let result = format!(
-        "{} ({:.1} s{})",
-        verdict.describe(),
-        started.elapsed().as_secs_f64(),
-        if job.is_some() {
-            ", with the job's preview"
-        } else {
-            ""
-        }
-    );
-    view(&state, admin.user, None, Some(result), None).await
+    Ok(render(&TestResult::of(&state))?.into_response())
+}
+
+pub async fn test_result(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+) -> Result<Response, AppError> {
+    Ok(render(&TestResult::of(&state))?.into_response())
 }
 
 pub async fn forget_host(

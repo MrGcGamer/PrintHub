@@ -69,7 +69,10 @@ pub fn router(state: AppState) -> Router {
             "/admin/integrations",
             get(integrations::integrations_page).post(integrations::save),
         )
-        .route("/admin/integrations/test", post(integrations::test))
+        .route(
+            "/admin/integrations/test",
+            get(integrations::test_result).post(integrations::start_test),
+        )
         .route(
             "/admin/integrations/forget-host",
             post(integrations::forget_host),

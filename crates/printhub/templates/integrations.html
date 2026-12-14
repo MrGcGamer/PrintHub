@@ -6,9 +6,9 @@
   <h1>Integrations <a class="help" href="/wiki/printer/failure-detection" aria-label="Help: failure detection" target="_blank" rel="noopener">?</a></h1>
   {% if let Some(notice) = notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
   {% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {% if let Some(result) = test_result %}<p class="notice" role="status">Test: {{ result }}</p>{% endif %}
   <p class="muted">{{ status_line }}</p>
-  <form method="post" action="/admin/integrations/test"><button class="secondary">Test the model now</button></form>
+  <button class="secondary" hx-post="/admin/integrations/test" hx-target="#test-result" hx-swap="outerHTML">Test the model now</button>
+  {{ test|safe }}
 </section>
 <form method="post" action="/admin/integrations">
 <section class="panel">

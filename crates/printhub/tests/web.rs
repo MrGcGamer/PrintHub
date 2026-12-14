@@ -16,7 +16,7 @@ use printhub::{
     camera::{self, CameraHub},
     cc2::{ClientConfig, PrinterClient, Timing},
     config::Config,
-    gcode, inventory,
+    detector, gcode, inventory,
     jobs::{self, JobState},
     printer::PrinterLink,
     schedule,
@@ -38,12 +38,17 @@ const CUBE_GCODE: &str = concat!(
     "/tests/fixtures/orca-2.4.2-cc2-pla-cube.gcode"
 );
 const PROCESS: &str = "0.20mm Standard @Elegoo CC2 0.4 nozzle";
+const CAMERA_FRAME: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/cc2-camera-frame.jpg"
+);
 
 struct App {
     base: String,
     http: reqwest::Client,
     printer: FakePrinter,
     db: Db,
+    state: AppState,
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -102,7 +107,8 @@ async fn app_with(slicer: Option<Slicer>) -> App {
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, web::router(state)).await });
+    let router = web::router(state.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await });
 
     let http = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -113,6 +119,7 @@ async fn app_with(slicer: Option<Slicer>) -> App {
         http,
         printer,
         db,
+        state,
     }
 }
 
@@ -2100,6 +2107,12 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
             .await
             .unwrap();
     }
+    // A real CC2 frame and the job's G-code: the check sends the camera-view crop and drawing.
+    let gcode = jobs::gcode_path(&app.state.config.data_dir, job);
+    std::fs::create_dir_all(gcode.parent().unwrap()).unwrap();
+    std::fs::copy(CUBE_GCODE, &gcode).unwrap();
+    app.printer
+        .set_camera_frame(&std::fs::read(CAMERA_FRAME).unwrap());
     let filename = format!("benchy-{job}.gcode");
     app.printer.add_file(&filename, b"G28\n");
     let (other, _supervisor) = PrinterClient::start(ClientConfig {
@@ -2121,6 +2134,24 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     })
     .await;
 
+    // With the light already on, checks need no warm-up and leave it on.
+    app.wait_for(|| async {
+        app.post("/printer/light-on", Some(&admin), &[])
+            .await
+            .text()
+            .await
+            .unwrap()
+            .contains("Light on.")
+    })
+    .await;
+    app.wait_for(|| async {
+        app.state
+            .printer
+            .snapshot()
+            .status
+            .is_some_and(|status| status.led.status == 1)
+    })
+    .await;
     let port = model.port.to_string();
     let mqtt_port = app.printer.mqtt_addr.port().to_string();
     // An open dashboard hears about the alert without a reload.
@@ -2187,13 +2218,31 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     let (auth, request) = model.requests.lock().unwrap()[0].clone();
     assert_eq!(auth, "Bearer secret-key");
     assert_eq!(request["model"], "vision");
-    let image = request["messages"][0]["content"][1]["image_url"]["url"]
-        .as_str()
-        .unwrap();
-    assert!(image.starts_with("data:image/jpeg;base64,/9"), "{image}");
+    let content = &request["messages"][0]["content"];
+    assert!(
+        content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("drawing from the same camera position")
+    );
+    for picture in [&content[1], &content[2]] {
+        let url = picture["image_url"]["url"].as_str().unwrap();
+        // Base64 of the PNG signature.
+        assert!(
+            url.starts_with("data:image/png;base64,iVBORw0KGgo"),
+            "{url:.60}"
+        );
+    }
 
     app.wait_for(|| async { app.printer.requests_seen().contains(&1021) })
         .await;
+    let lights = app
+        .printer
+        .requests_seen()
+        .iter()
+        .filter(|&&m| m == 1029)
+        .count();
+    assert_eq!(lights, 1, "only the test's own light-on");
     App::read_until(events, "False alarm, keep watching").await;
 
     // Saving without touching the broker keeps the connection, so Home Assistant does not see
@@ -2237,6 +2286,35 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
         .await;
     let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
     assert!(!dashboard.contains("The print may have failed"));
+
+    // The admin's test runs in the background; its answer is kept for the next page view.
+    let started = app
+        .post("/admin/integrations/test", Some(&admin), &[])
+        .await;
+    assert_eq!(started.status(), StatusCode::OK);
+    app.wait_for(|| async {
+        app.get("/admin/integrations/test", Some(&admin))
+            .await
+            .text()
+            .await
+            .unwrap()
+            .contains("Looks fine: spaghetti everywhere")
+    })
+    .await;
+    let page = app
+        .get("/admin/integrations", Some(&admin))
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(page.contains("Test at "), "{page}");
+    assert!(!page.contains("Asking the model"), "{page}");
+    assert_eq!(
+        app.get("/admin/integrations/test", Some(&kim))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[tokio::test]
@@ -2267,4 +2345,66 @@ async fn integration_settings_are_validated() {
         let page = response.text().await.unwrap();
         assert!(page.contains(message), "{field}={value}: {page}");
     }
+}
+
+#[tokio::test]
+async fn the_light_is_on_for_the_picture_and_off_again_after() {
+    let app = app().await;
+    let state = &app.state;
+    app.wait_for(|| async {
+        state
+            .printer
+            .snapshot()
+            .status
+            .is_some_and(|status| status.led.status == 0)
+    })
+    .await;
+    let camera = state.camera.as_ref().unwrap();
+
+    let frame = detector::frame_in_light(&state.printer, camera, Duration::from_millis(300))
+        .await
+        .unwrap();
+    assert!(frame.starts_with(&[0xFF, 0xD8]));
+    let lights = app
+        .printer
+        .requests_seen()
+        .iter()
+        .filter(|&&m| m == 1029)
+        .count();
+    assert_eq!(lights, 2, "on for the picture, then off");
+    app.wait_for(|| async {
+        state
+            .printer
+            .snapshot()
+            .status
+            .is_some_and(|status| status.led.status == 0)
+    })
+    .await;
+
+    // A light that was on is left alone.
+    state
+        .printer
+        .client()
+        .unwrap()
+        .set_light(true)
+        .await
+        .unwrap();
+    app.wait_for(|| async {
+        state
+            .printer
+            .snapshot()
+            .status
+            .is_some_and(|status| status.led.status == 1)
+    })
+    .await;
+    detector::frame_in_light(&state.printer, camera, Duration::from_millis(300))
+        .await
+        .unwrap();
+    let lights = app
+        .printer
+        .requests_seen()
+        .iter()
+        .filter(|&&m| m == 1029)
+        .count();
+    assert_eq!(lights, 3, "only the switch-on above");
 }

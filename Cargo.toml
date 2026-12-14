@@ -34,6 +34,8 @@ thiserror = "2.0.20"
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 tokio = { version = "1.53.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1.44"
+# Decodes the camera frame for the failure check's crop; decoding only, pure Rust.
+zune-jpeg = "0.5.15"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [workspace.lints.rust]

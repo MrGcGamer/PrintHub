@@ -13,10 +13,12 @@ All notable changes to this project are recorded here, following
 ### Added
 
 - Failure detection: while a print runs, a vision model on an OpenAI-compatible server looks at
-  the camera and the job's preview. When it calls the print failing several times in a row,
+  the camera and at a drawing of what should be on the bed by now, seen from the camera's own
+  measured position, both cropped to the part. When it calls the print failing several times in a row,
   the dashboard shows the frame with a *False alarm* button, and the print can be paused
   automatically. The model can sit on another network, reached through an SSH tunnel with a
-  key PrintHub generates. Set up on the new admin page *Integrations*.
+  key PrintHub generates. Set up on the new admin page *Integrations*. A light that is off is
+  switched on for the picture and off again.
 - Home Assistant over MQTT discovery: *Print failing* with the flagged frame as an image entity,
   and whether the model is reachable.
 

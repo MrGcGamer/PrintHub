@@ -98,6 +98,8 @@ struct Shared {
     link_tx: Mutex<LinkTx>,
     camera_connections: AtomicUsize,
     camera_connects_total: AtomicUsize,
+    /// Served instead of the numbered placeholder frames once set.
+    camera_frame: Mutex<Option<Bytes>>,
 }
 
 pub struct FakePrinter {
@@ -133,6 +135,7 @@ impl FakePrinter {
             link_tx: Mutex::new(link_tx),
             camera_connections: AtomicUsize::new(0),
             camera_connects_total: AtomicUsize::new(0),
+            camera_frame: Mutex::new(None),
         });
 
         let handler = Arc::clone(&shared);
@@ -238,6 +241,11 @@ impl FakePrinter {
 
     pub fn camera_connects_total(&self) -> usize {
         self.shared.camera_connects_total.load(Ordering::Relaxed)
+    }
+
+    /// Makes the camera send this JPEG, e.g. a real CC2 frame, as every frame.
+    pub fn set_camera_frame(&self, jpeg: &[u8]) {
+        *self.shared.camera_frame.lock().unwrap() = Some(Bytes::copy_from_slice(jpeg));
     }
 
     pub fn set_progress(&self, progress: i64) {
@@ -716,7 +724,12 @@ async fn camera(State(shared): State<Arc<Shared>>) -> Response {
     let connection = Connection(shared);
     let frames = futures::stream::unfold((connection, 0u32), |(connection, n)| async move {
         tokio::time::sleep(Duration::from_millis(50)).await;
-        Some((Ok::<_, Infallible>(camera_part(n)), (connection, n + 1)))
+        let set = connection.0.camera_frame.lock().unwrap().clone();
+        let part = match set {
+            Some(jpeg) => multipart(&jpeg),
+            None => camera_part(n),
+        };
+        Some((Ok::<_, Infallible>(part), (connection, n + 1)))
     });
     (
         [(
@@ -733,12 +746,16 @@ pub fn camera_part(n: u32) -> Bytes {
     let mut jpeg = vec![0xFF, 0xD8];
     jpeg.extend_from_slice(&n.to_be_bytes());
     jpeg.extend_from_slice(&[0xFF, 0xD9]);
+    multipart(&jpeg)
+}
+
+fn multipart(jpeg: &[u8]) -> Bytes {
     let mut part = format!(
         "--{CAMERA_BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
         jpeg.len()
     )
     .into_bytes();
-    part.extend_from_slice(&jpeg);
+    part.extend_from_slice(jpeg);
     part.extend_from_slice(b"\r\n");
     Bytes::from(part)
 }

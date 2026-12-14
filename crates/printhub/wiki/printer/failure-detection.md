@@ -3,13 +3,21 @@ title: Failure detection
 summary: A vision model watches running prints for spaghetti and tells the dashboard and Home Assistant.
 keywords: spaghetti, failed print, failure, detection, ai, model, vision, alert, false alarm, home assistant, mqtt, ssh, tunnel, notification, integrations
 ---
-While a print runs, PrintHub can show a vision model a frame from the camera together with the
-job's preview, and ask whether the print has failed: loose strands of filament, a part torn off
-the bed, a blob around the nozzle. An admin sets it up on **Integrations**.
+While a print runs, PrintHub can show a vision model a frame from the camera and ask whether
+the print has failed: loose strands of filament, a part torn off the bed, a blob around the
+nozzle. An admin sets it up on **Integrations**.
+
+Next to the frame, the model gets a drawing of what should be on the bed by now: the layers
+printed so far, supports in a lighter colour, seen from the camera's own position at the bed's
+current height. Both pictures are cropped to the same square around the part and enlarged. The
+camera's position was measured once on a Centauri Carbon 2. When the drawing cannot be made,
+the model gets the whole frame and the job's preview instead.
 
 ## When it looks
 
-From the second layer on, PrintHub checks once per interval. After a frame the model calls
+From the second layer on, PrintHub checks once per interval. If the chamber light is off, it
+switches it on about 12 seconds before the picture, so the camera can adjust, and off again
+right after. After a frame the model calls
 failing, it checks again after the shorter recheck time, and only when enough verdicts in a row
 say failing does it raise the alert. A frame that looks fine starts the count again. When the
 model cannot be reached, the count stays where it was.
@@ -37,7 +45,8 @@ The first connection records the server's host key, and later connections refuse
 one. After reinstalling the server, use **Forget host key**.
 
 **Test the model now** asks the model about the current camera frame and shows its answer and
-how long it took, without raising an alert.
+how long it took, without raising an alert. The test goes on if you leave the page, and its
+last answer stays there with the time it was asked.
 
 ## Home Assistant
 
