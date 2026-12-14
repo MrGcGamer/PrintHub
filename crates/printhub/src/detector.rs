@@ -28,8 +28,9 @@ use crate::{
 const IDLE_POLL: Duration = Duration::from_secs(30);
 /// The first layers show little more than an empty bed.
 const MIN_LAYER: i64 = 2;
-/// A large model on a Mac can take a while, longer still with its reasoning on.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(180);
+/// The user's Mac generated about 6 tokens a second with reasoning on (2026-12-14), so
+/// `MAX_TOKENS` alone takes some 330 s.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(360);
 const MAX_TOKENS: u32 = 2048;
 /// How long the camera gets to adjust its exposure after the light comes on (said by the user;
 /// not measured).
@@ -284,13 +285,22 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
     if !s.model_api_key.is_empty() {
         request = request.bearer_auth(&s.model_api_key);
     }
+    // reqwest reports running out of time while reading the body as a decoding error.
+    let too_slow = || {
+        Verdict::Unclear(format!(
+            "the model did not finish within {} s",
+            ANSWER_TIMEOUT.as_secs()
+        ))
+    };
     let response = match request.send().await {
         Ok(response) => response,
+        Err(err) if err.is_timeout() => return too_slow(),
         Err(err) => return Verdict::Unreachable(err.to_string()),
     };
     let status = response.status();
     let answer: Value = match response.json().await {
         Ok(answer) => answer,
+        Err(err) if err.is_timeout() => return too_slow(),
         Err(err) => return Verdict::Unclear(format!("HTTP {status}: {err}")),
     };
     match answer["choices"][0]["message"]["content"].as_str() {

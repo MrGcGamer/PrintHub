@@ -1,5 +1,5 @@
 <div id="test-result" role="status"{% if running %} hx-get="/admin/integrations/test" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-{% if running %}<p><span class="spinner" aria-hidden="true"></span> Asking the model since {{ at }}. An answer can take a minute or two.</p>
+{% if running %}<p><span class="spinner" aria-hidden="true"></span> Asking the model since {{ at }}. An answer can take several minutes.</p>
 {% else if let Some(result) = result %}<p class="notice">Test at {{ at }}: {{ result }}</p>
 {% endif %}
 </div>

@@ -269,11 +269,9 @@ pub async fn start_test(
                     "{} ({:.1} s{})",
                     verdict.describe(),
                     started.elapsed().as_secs_f64(),
-                    if job.is_some() {
-                        ", with the job's preview"
-                    } else {
-                        ""
-                    }
+                    job.as_ref()
+                        .map(|job| format!(", while printing job {}", job.id))
+                        .unwrap_or_default()
                 )
             };
             state.detector.send_modify(|status| {
