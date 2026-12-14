@@ -504,7 +504,11 @@ img.preview { display: block; max-width: 100%; height: auto; margin: 0 auto 1rem
 .inline-form { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
 .inline-form label { margin: 0; }
 
+/* Model answers and HTTP errors can hold long unbroken JSON. */
+.break-words { overflow-wrap: anywhere; }
+
 .link-box {
+  white-space: pre-wrap;
   word-break: break-all;
   font-family: var(--mono);
   background: var(--bg);

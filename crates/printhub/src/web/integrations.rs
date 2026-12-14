@@ -209,6 +209,7 @@ pub struct IntegrationsForm {
     recheck_seconds: String,
     confirm_count: String,
     auto_pause: Option<String>,
+    thinking_budget: String,
 }
 
 impl IntegrationsForm {
@@ -264,6 +265,14 @@ impl IntegrationsForm {
             )?),
             confirm_count: number(&self.confirm_count, 1..=10, "1 to 10 verdicts in a row")?,
             auto_pause: self.auto_pause.is_some(),
+            thinking_budget: number(
+                &self.thinking_budget,
+                0..=detector::MAX_THINKING,
+                &format!(
+                    "a reasoning budget of 0 to {} tokens",
+                    detector::MAX_THINKING
+                ),
+            )?,
         };
         if !s.ssh_host.is_empty() && !valid_user(&s.ssh_user) {
             return Err("Enter the SSH user name.".into());

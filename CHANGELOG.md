@@ -18,7 +18,8 @@ All notable changes to this project are recorded here, following
   the dashboard shows the frame with a *False alarm* button, and the print can be paused
   automatically. The model can sit on another network, reached through an SSH tunnel with a
   key PrintHub generates. Set up on the new admin page *Integrations*. A light that is off is
-  switched on for the picture and off again.
+  switched on for the picture and off again. An answer without a verdict is logged in full. The model's reasoning
+  is capped at 512 tokens per check by default, adjustable on the same page.
 - Home Assistant over MQTT discovery: *Print failing* with the flagged frame as an image entity,
   and whether the model is reachable.
 

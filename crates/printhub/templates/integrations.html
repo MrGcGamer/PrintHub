@@ -2,7 +2,7 @@
 {% block nav_integrations %} aria-current="page"{% endblock %}
 {% block title %}Integrations · PrintHub{% endblock %}
 {% block content %}
-<section class="panel">
+<section class="panel break-words">
   <h1>Integrations <a class="help" href="/wiki/printer/failure-detection" aria-label="Help: failure detection" target="_blank" rel="noopener">?</a></h1>
   {% if let Some(notice) = notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
   {% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
@@ -35,6 +35,10 @@
     <input name="model_port" type="number" min="1" max="65535" value="{{ s.model_port }}" required>
   </label>
   {{ models|safe }}
+  <label>Reasoning budget (tokens, 0 for no limit)
+    <input name="thinking_budget" type="number" min="0" max="{{ crate::detector::MAX_THINKING }}" value="{{ s.thinking_budget }}" required>
+  </label>
+  <p class="muted">Most of a check's time goes into the model's reasoning. Without a limit it may also run out of room before it answers.</p>
   <label>API key{% if has_api_key %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
     <input name="model_api_key" type="password" autocomplete="off">
   </label>
@@ -53,8 +57,9 @@
   </label>
   {% if let Some(key) = public_key %}
   <p>Add this line to <code>~/.ssh/authorized_keys</code> of that user on the server. It allows nothing but the forward to the model:</p>
-  <pre>{{ authorized_line }}</pre>
-  <p class="muted">PrintHub's public key alone: <code>{{ key }}</code></p>
+  <pre class="link-box">{{ authorized_line }}</pre>
+  <p class="muted">PrintHub's public key alone:</p>
+  <p class="link-box">{{ key }}</p>
   {% endif %}
 </section>
 <section class="panel">
@@ -79,7 +84,7 @@
 <section class="panel">
   <h2>Trusted SSH host key</h2>
   <p class="muted">Recorded at the first connection. If the server was reinstalled, forget it and the next connection trusts the new one.</p>
-  <pre>{{ fingerprints }}</pre>
+  <pre class="link-box">{{ fingerprints }}</pre>
   <form method="post" action="/admin/integrations/forget-host"><button class="secondary">Forget host key</button></form>
 </section>
 {% endif %}

@@ -2186,6 +2186,7 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     let (auth, request) = model.requests.lock().unwrap()[0].clone();
     assert_eq!(auth, "Bearer secret-key");
     assert_eq!(request["model"], "vision");
+    assert_eq!(request["thinking_budget"], 300);
     let content = &request["messages"][0]["content"];
     assert!(
         content[0]["text"]
@@ -2296,6 +2297,7 @@ async fn integration_settings_are_validated() {
         ("interval_minutes", "5"),
         ("recheck_seconds", "30"),
         ("confirm_count", "2"),
+        ("thinking_budget", "0"),
     ];
     for (field, value, message) in [
         ("ssh_host", "-oProxyCommand=sh", "may only hold"),
@@ -2433,6 +2435,7 @@ fn integration_fields<'a>(
         ("recheck_seconds", "30"),
         ("confirm_count", "1"),
         ("auto_pause", "on"),
+        ("thinking_budget", "300"),
     ]
 }
 

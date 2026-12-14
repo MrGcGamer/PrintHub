@@ -26,6 +26,8 @@ pub struct Settings {
     pub recheck: Duration,
     pub confirm_count: u32,
     pub auto_pause: bool,
+    /// Reasoning tokens the model may spend per check; 0 leaves it unlimited.
+    pub thinking_budget: u32,
 }
 
 impl Settings {
@@ -54,7 +56,7 @@ pub async fn load(db: &Db) -> Result<Settings, sqlx::Error> {
         r#"SELECT mqtt_host, mqtt_port, mqtt_username, mqtt_password, ssh_host, ssh_port,
                   ssh_user, model_host, model_port, model_api_key, model_name,
                   detect_enabled AS "detect_enabled: bool", interval_secs, recheck_secs,
-                  confirm_count, auto_pause AS "auto_pause: bool"
+                  confirm_count, auto_pause AS "auto_pause: bool", thinking_budget
            FROM integration_settings WHERE id = 1"#
     )
     .fetch_one(db)
@@ -78,6 +80,7 @@ pub async fn load(db: &Db) -> Result<Settings, sqlx::Error> {
         recheck: secs(r.recheck_secs),
         confirm_count: u32::try_from(r.confirm_count).unwrap_or(1).max(1),
         auto_pause: r.auto_pause,
+        thinking_budget: u32::try_from(r.thinking_budget).unwrap_or_default(),
     })
 }
 
@@ -87,7 +90,8 @@ pub async fn save(db: &Db, s: &Settings) -> Result<(), sqlx::Error> {
         "UPDATE integration_settings SET mqtt_host = ?, mqtt_port = ?, mqtt_username = ?,
              mqtt_password = ?, ssh_host = ?, ssh_port = ?, ssh_user = ?, model_host = ?,
              model_port = ?, model_api_key = ?, model_name = ?, detect_enabled = ?,
-             interval_secs = ?, recheck_secs = ?, confirm_count = ?, auto_pause = ?
+             interval_secs = ?, recheck_secs = ?, confirm_count = ?, auto_pause = ?,
+             thinking_budget = ?
          WHERE id = 1",
         s.mqtt_host,
         s.mqtt_port,
@@ -105,6 +109,7 @@ pub async fn save(db: &Db, s: &Settings) -> Result<(), sqlx::Error> {
         recheck,
         s.confirm_count,
         s.auto_pause,
+        s.thinking_budget,
     )
     .execute(db)
     .await?;

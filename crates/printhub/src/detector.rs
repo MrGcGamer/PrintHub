@@ -35,6 +35,8 @@ const MIN_LAYER: i64 = 2;
 /// `MAX_TOKENS` alone takes some 330 s.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(360);
 const MAX_TOKENS: u32 = 2048;
+/// The most reasoning the settings allow, leaving `MAX_TOKENS` room for the answer.
+pub const MAX_THINKING: u32 = 1536;
 /// How long the camera gets to adjust its exposure after the light comes on (said by the user;
 /// not measured).
 pub const LIGHT_WARMUP: Duration = Duration::from_secs(12);
@@ -44,26 +46,26 @@ const FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 /// switched the light back off.
 static LIGHTING: Mutex<()> = Mutex::const_new(());
 
+// The Mac spends nearly all of a check generating reasoning, so the prompts settle up front what
+// it would otherwise deliberate over (which differences don't count) and ask for a quick call.
+const FAILURES: &str = "The print has failed only if you clearly see one of: spaghetti (loose, \
+tangled strands of filament), the part detached, moved or knocked over, a large blob of plastic \
+on the nozzle, or printing into mid-air. Decide at a glance; do not describe the images or \
+weigh every detail. Answer with JSON only: {\"failing\": true or false, \"reason\": \"at most \
+ten words\"}";
+
 /// With `camera_view`'s two pictures.
-const CAMERA_PROMPT: &str = "You are watching a 3D printer (FDM) through its chamber camera. The \
-first image is the camera's view, cropped around the part being printed. The second image is a \
-drawing from the same camera position of what should be on the bed at this point of the print: \
-the layers printed so far, with support structures in a lighter colour, on a plain background. \
-Lighting, colours and fine detail differ, and the photo also shows the real surroundings and \
-the nozzle. Decide whether the print has failed: spaghetti (loose, tangled strands of \
-filament), the part detached from the bed, moved or knocked over, a large blob of plastic \
-around the nozzle, or printing into mid-air. Answer with JSON only: {\"failing\": true or \
-false, \"reason\": \"one short sentence\"}";
+const CAMERA_PROMPT: &str = "You are watching a 3D printer (FDM) through its chamber camera. \
+Image 1 is the camera's view, cropped around the part. Image 2 is a drawing from the same camera \
+position of what should be on the bed now: the layers printed so far, supports lighter. Compare \
+shapes only: colour, lighting, texture, the nozzle and the surroundings always differ and do not \
+matter.";
 
 /// When the camera view cannot be drawn: the whole frame and, with a job, the queue's preview.
-const PROMPT: &str = "You are watching a 3D printer (FDM) through its camera. The first image \
-is the current camera view of a print in progress, so the part is only partly printed. The \
-second image, if present, is a render of the finished part, for its shape; it leaves out \
-support structures. Decide whether the print has failed: spaghetti (loose, tangled strands of \
-filament), the part detached from the bed or knocked over, a large blob of plastic around the \
-nozzle, or printing into mid-air. Normal partial progress, supports, brims and purge lines are \
-not failures. Answer with JSON only: {\"failing\": true or false, \"reason\": \"one short \
-sentence\"}";
+const PROMPT: &str = "You are watching a 3D printer (FDM) through its camera. Image 1 is the \
+camera's view of a print in progress, so the part is only partly printed. Image 2, if present, \
+is a render of the finished part, for its shape, without supports. Partial progress, supports, \
+brims and purge lines are normal.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -275,14 +277,18 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
         Err(err) => return Verdict::Unreachable(err.to_string()),
     };
     let image = |mime: &str, bytes: &[u8]| json!({"type": "image_url", "image_url": {"url": format!("data:{mime};base64,{}", BASE64.encode(bytes))}});
-    let mut content = vec![json!({"type": "text", "text": prompt})];
+    let mut content = vec![json!({"type": "text", "text": format!("{prompt} {FAILURES}")})];
     content.extend(images.iter().map(|(mime, bytes)| image(mime, bytes)));
-    let body = json!({
+    let mut body = json!({
         "model": s.model_name,
         "temperature": 0,
         "max_tokens": MAX_TOKENS,
         "messages": [{"role": "user", "content": content}],
     });
+    // oMLX's own field: reasoning stops there and the answer follows (measured 2026-12-14).
+    if s.thinking_budget > 0 {
+        body["thinking_budget"] = s.thinking_budget.into();
+    }
     let mut request = reqwest::Client::new()
         .post(format!("{}/v1/chat/completions", tunnel.base_url))
         .timeout(ANSWER_TIMEOUT)
@@ -303,18 +309,29 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
         Err(err) => return Verdict::Unreachable(err.to_string()),
     };
     let status = response.status();
-    let answer: Value = match response.json().await {
-        Ok(answer) => answer,
+    let body = match response.text().await {
+        Ok(body) => body,
         Err(err) if err.is_timeout() => return too_slow(),
         Err(err) => return Verdict::Unclear(format!("HTTP {status}: {err}")),
     };
-    match answer["choices"][0]["message"]["content"].as_str() {
-        Some(reply) if status.is_success() => parse_verdict(reply),
+    let answer: Value = serde_json::from_str(&body).unwrap_or_default();
+    let choice = &answer["choices"][0];
+    let verdict = match choice["message"]["content"].as_str() {
+        Some(reply) if status.is_success() => match parse_verdict(reply) {
+            Verdict::Unclear(_) if choice["finish_reason"] == "length" => Verdict::Unclear(
+                format!("the model used up its {MAX_TOKENS} tokens before answering"),
+            ),
+            verdict => verdict,
+        },
         _ => Verdict::Unclear(format!(
             "HTTP {status}: {}",
-            answer.to_string().chars().take(200).collect::<String>()
+            body.chars().take(200).collect::<String>()
         )),
+    };
+    if let Verdict::Unclear(_) = verdict {
+        tracing::warn!(%status, response = %body, "the model's answer holds no verdict");
     }
+    verdict
 }
 
 pub async fn run(state: AppState) {
@@ -485,6 +502,7 @@ mod tests {
             recheck: Duration::from_secs(30),
             confirm_count: 2,
             auto_pause: false,
+            thinking_budget: 512,
         }
     }
 

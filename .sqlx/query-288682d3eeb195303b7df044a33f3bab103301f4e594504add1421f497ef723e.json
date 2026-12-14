@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT mqtt_host, mqtt_port, mqtt_username, mqtt_password, ssh_host, ssh_port,\n                  ssh_user, model_host, model_port, model_api_key, model_name,\n                  detect_enabled AS \"detect_enabled: bool\", interval_secs, recheck_secs,\n                  confirm_count, auto_pause AS \"auto_pause: bool\"\n           FROM integration_settings WHERE id = 1",
+  "query": "SELECT mqtt_host, mqtt_port, mqtt_username, mqtt_password, ssh_host, ssh_port,\n                  ssh_user, model_host, model_port, model_api_key, model_name,\n                  detect_enabled AS \"detect_enabled: bool\", interval_secs, recheck_secs,\n                  confirm_count, auto_pause AS \"auto_pause: bool\", thinking_budget\n           FROM integration_settings WHERE id = 1",
   "describe": {
     "columns": [
       {
@@ -178,6 +178,17 @@
             "name": "auto_pause"
           }
         }
+      },
+      {
+        "name": "thinking_budget",
+        "ordinal": 16,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "thinking_budget"
+          }
+        }
       }
     ],
     "parameters": {
@@ -199,8 +210,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "a5e1936eb9bf4112bcab0236ec2b9ddaeb26d4966cc2c35f8fe7f4afb17c1be5"
+  "hash": "288682d3eeb195303b7df044a33f3bab103301f4e594504add1421f497ef723e"
 }
