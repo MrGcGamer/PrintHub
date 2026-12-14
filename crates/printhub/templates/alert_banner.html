@@ -1,0 +1,9 @@
+{% if let Some(alert) = alert %}
+{# Re-rendered over SSE: the form below is a lone button, so a swap loses nothing. #}
+<section class="panel failure-alert" role="alert">
+  <h2>The print may have failed</h2>
+  <p><a href="/jobs/{{ alert.job_id }}">{{ alert.job_name }}</a>{% if !alert.owner.is_empty() %} by {{ alert.owner }}{% endif %}, flagged {{ alert.at }}: {{ alert.reason }}<a class="help" href="/wiki/printer/failure-detection" aria-label="Help: failure detection">?</a></p>
+  <img src="/detector/frame.jpg" alt="The camera frame the model flagged">
+  {% if alert.may_dismiss %}<form method="post" action="/detector/dismiss"><button class="secondary">False alarm, keep watching</button></form>{% endif %}
+</section>
+{% endif %}

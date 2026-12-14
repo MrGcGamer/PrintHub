@@ -1,0 +1,206 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT mqtt_host, mqtt_port, mqtt_username, mqtt_password, ssh_host, ssh_port,\n                  ssh_user, model_host, model_port, model_api_key, model_name,\n                  detect_enabled AS \"detect_enabled: bool\", interval_secs, recheck_secs,\n                  confirm_count, auto_pause AS \"auto_pause: bool\"\n           FROM integration_settings WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "mqtt_host",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "mqtt_host"
+          }
+        }
+      },
+      {
+        "name": "mqtt_port",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "mqtt_port"
+          }
+        }
+      },
+      {
+        "name": "mqtt_username",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "mqtt_username"
+          }
+        }
+      },
+      {
+        "name": "mqtt_password",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "mqtt_password"
+          }
+        }
+      },
+      {
+        "name": "ssh_host",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "ssh_host"
+          }
+        }
+      },
+      {
+        "name": "ssh_port",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "ssh_port"
+          }
+        }
+      },
+      {
+        "name": "ssh_user",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "ssh_user"
+          }
+        }
+      },
+      {
+        "name": "model_host",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "model_host"
+          }
+        }
+      },
+      {
+        "name": "model_port",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "model_port"
+          }
+        }
+      },
+      {
+        "name": "model_api_key",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "model_api_key"
+          }
+        }
+      },
+      {
+        "name": "model_name",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "model_name"
+          }
+        }
+      },
+      {
+        "name": "detect_enabled: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "detect_enabled"
+          }
+        }
+      },
+      {
+        "name": "interval_secs",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "interval_secs"
+          }
+        }
+      },
+      {
+        "name": "recheck_secs",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "recheck_secs"
+          }
+        }
+      },
+      {
+        "name": "confirm_count",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "confirm_count"
+          }
+        }
+      },
+      {
+        "name": "auto_pause: bool",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "integration_settings",
+            "name": "auto_pause"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a5e1936eb9bf4112bcab0236ec2b9ddaeb26d4966cc2c35f8fe7f4afb17c1be5"
+}

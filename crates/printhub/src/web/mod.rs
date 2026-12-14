@@ -7,6 +7,7 @@ mod error;
 mod filament;
 mod guard;
 mod help;
+mod integrations;
 mod live;
 mod pages;
 mod queue;
@@ -64,6 +65,17 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/schedule/{id}/delete", post(schedule::delete_rule))
         .route("/admin/storage", get(storage::storage_page))
         .route("/admin/storage/{id}/delete", post(storage::delete_files))
+        .route(
+            "/admin/integrations",
+            get(integrations::integrations_page).post(integrations::save),
+        )
+        .route("/admin/integrations/test", post(integrations::test))
+        .route(
+            "/admin/integrations/forget-host",
+            post(integrations::forget_host),
+        )
+        .route("/detector/frame.jpg", get(integrations::alert_frame))
+        .route("/detector/dismiss", post(integrations::dismiss))
         .route("/inventory", get(filament::inventory_page))
         .route("/spools", post(filament::create_spool))
         .route("/spools/new", get(filament::new_spool_page))

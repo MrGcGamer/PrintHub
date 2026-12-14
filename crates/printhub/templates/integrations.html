@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block nav_integrations %} aria-current="page"{% endblock %}
+{% block title %}Integrations · PrintHub{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Integrations <a class="help" href="/wiki/printer/failure-detection" aria-label="Help: failure detection" target="_blank" rel="noopener">?</a></h1>
+  {% if let Some(notice) = notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if let Some(result) = test_result %}<p class="notice" role="status">Test: {{ result }}</p>{% endif %}
+  <p class="muted">{{ status_line }}</p>
+  <form method="post" action="/admin/integrations/test"><button class="secondary">Test the model now</button></form>
+</section>
+<form method="post" action="/admin/integrations">
+<section class="panel">
+  <h2>Failure detection</h2>
+  <label class="check"><input type="checkbox" name="detect_enabled"{% if s.detect_enabled %} checked{% endif %}> Watch running prints</label>
+  <label>Check every (minutes)
+    <input name="interval_minutes" type="number" min="1" max="1440" value="{{ interval_minutes }}" required>
+  </label>
+  <label>After a failing verdict, check again after (seconds)
+    <input name="recheck_seconds" type="number" min="5" max="3600" value="{{ recheck_seconds }}" required>
+  </label>
+  <label>Failing verdicts in a row before the alert
+    <input name="confirm_count" type="number" min="1" max="10" value="{{ s.confirm_count }}" required>
+  </label>
+  <label class="check"><input type="checkbox" name="auto_pause"{% if s.auto_pause %} checked{% endif %}> Pause the print when the alert is raised</label>
+</section>
+<section class="panel">
+  <h2>Model</h2>
+  <p class="muted">An OpenAI-compatible server with a vision model. The host is as seen from the SSH server, if one is set.</p>
+  <label>Host
+    <input name="model_host" value="{{ s.model_host }}" placeholder="192.168.1.50">
+  </label>
+  <label>Port
+    <input name="model_port" type="number" min="1" max="65535" value="{{ s.model_port }}" required>
+  </label>
+  <label>Model name
+    <input name="model_name" value="{{ s.model_name }}">
+  </label>
+  <label>API key{% if has_api_key %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
+    <input name="model_api_key" type="password" autocomplete="off">
+  </label>
+</section>
+<section class="panel">
+  <h2>SSH tunnel</h2>
+  <p class="muted">Leave the server empty to reach the model directly.</p>
+  <label>Server
+    <input name="ssh_host" value="{{ s.ssh_host }}" placeholder="server-a.example.org">
+  </label>
+  <label>Port
+    <input name="ssh_port" type="number" min="1" max="65535" value="{{ s.ssh_port }}" required>
+  </label>
+  <label>User
+    <input name="ssh_user" value="{{ s.ssh_user }}">
+  </label>
+  {% if let Some(key) = public_key %}
+  <p>Add this line to <code>~/.ssh/authorized_keys</code> of that user on the server. It allows nothing but the forward to the model:</p>
+  <pre>{{ authorized_line }}</pre>
+  <p class="muted">PrintHub's public key alone: <code>{{ key }}</code></p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>Home Assistant</h2>
+  <p class="muted">The MQTT broker Home Assistant uses. Leave the host empty to turn this off.</p>
+  <label>Broker host
+    <input name="mqtt_host" value="{{ s.mqtt_host }}" placeholder="homeassistant.local">
+  </label>
+  <label>Port
+    <input name="mqtt_port" type="number" min="1" max="65535" value="{{ s.mqtt_port }}" required>
+  </label>
+  <label>User
+    <input name="mqtt_username" value="{{ s.mqtt_username }}" autocomplete="off">
+  </label>
+  <label>Password{% if has_mqtt_password %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
+    <input name="mqtt_password" type="password" autocomplete="off">
+  </label>
+  <button>Save</button>
+</section>
+</form>
+{% if !fingerprints.is_empty() %}
+<section class="panel">
+  <h2>Trusted SSH host key</h2>
+  <p class="muted">Recorded at the first connection. If the server was reinstalled, forget it and the next connection trusts the new one.</p>
+  <pre>{{ fingerprints }}</pre>
+  <form method="post" action="/admin/integrations/forget-host"><button class="secondary">Forget host key</button></form>
+</section>
+{% endif %}
+{% endblock %}

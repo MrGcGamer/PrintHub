@@ -1876,6 +1876,7 @@ dependencies = [
  "argon2",
  "askama",
  "axum 0.8.9",
+ "base64 0.22.1",
  "bytes",
  "clap",
  "fakeprinter",

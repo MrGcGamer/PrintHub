@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE integration_settings SET mqtt_host = ?, mqtt_port = ?, mqtt_username = ?,\n             mqtt_password = ?, ssh_host = ?, ssh_port = ?, ssh_user = ?, model_host = ?,\n             model_port = ?, model_api_key = ?, model_name = ?, detect_enabled = ?,\n             interval_secs = ?, recheck_secs = ?, confirm_count = ?, auto_pause = ?\n         WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "44c11f1b6a337fb08fac90661dbdd5a3b1fd452d11b1698d6d00e86e8ccb1d4c"
+}

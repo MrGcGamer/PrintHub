@@ -57,10 +57,11 @@ RUN case "$TARGETARCH" in \
  && rm /orca.AppImage
 
 FROM debian:trixie-slim
-# The libraries OrcaSlicer links against but does not bundle in lib/orca-runtime.
+# openssh-client: the failure detector reaches a model on another network through `ssh -L`.
+# The rest: the libraries OrcaSlicer links against but does not bundle in lib/orca-runtime.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-    tzdata \
+    tzdata openssh-client \
     libatk1.0-0t64 libcairo-gobject2 libcairo2 libdbus-1-3 libegl1 libfontconfig1 \
     libgdk-pixbuf-2.0-0 libgl1 libglib2.0-0t64 libglu1-mesa libglx0 libgstreamer-plugins-base1.0-0 \
     libgstreamer1.0-0 libgtk-3-0t64 libharfbuzz0b libice6 libjavascriptcoregtk-4.1-0 libopengl0 \

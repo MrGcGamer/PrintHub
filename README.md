@@ -74,6 +74,10 @@ its own screen — it allows few simultaneous clients.
 | `ORCA_PROFILES` | `/opt/orcaslicer/resources/profiles/Elegoo` | |
 | `RUST_LOG` | `info` for `serve`, else `warn` | Log filter, e.g. `debug` or `printhub=debug` |
 
+Home Assistant (MQTT) and failure detection (a vision model, optionally behind an SSH tunnel)
+are set up in the app, on the admin page *Integrations*; their settings and PrintHub's SSH key
+live under `DATA_DIR`.
+
 ## Limits
 
 - One printer, and the multi-material CANVAS it came with.

@@ -32,6 +32,7 @@ struct DashboardPage {
     rows: Vec<super::queue::JobRow>,
     queue_total: usize,
     compact: bool,
+    banner: super::integrations::AlertBanner,
 }
 
 struct NozzleChoice {
@@ -48,10 +49,12 @@ pub async fn dashboard(
     let bindings = state.bindings.borrow().clone();
     let mounted = state.nozzle.borrow().clone();
     let snapshot = state.printer.snapshot();
+    let control_any =
+        accounts::has_permission(&state.db, &current.user, Permission::ControlPrint).await?;
     let card = PrinterCard::new(
         &snapshot,
         &current.user,
-        accounts::has_permission(&state.db, &current.user, Permission::ControlPrint).await?,
+        control_any,
         &bindings,
         &mounted,
         state.layer_total(&snapshot).await,
@@ -66,6 +69,8 @@ pub async fn dashboard(
             .collect()
     });
     let (rows, queue_total) = super::queue::upcoming_rows(&state, &current.user, 5).await?;
+    let alert = state.detector.borrow().alert.clone();
+    let banner = super::integrations::AlertBanner::new(alert.as_ref(), &current.user, control_any);
     let page = DashboardPage {
         user: Some(current.user),
         card,
@@ -74,6 +79,7 @@ pub async fn dashboard(
         rows,
         queue_total,
         compact: true,
+        banner,
     };
     Ok(render(&page)?.into_response())
 }

@@ -1986,3 +1986,285 @@ async fn streams_close_when_their_session_ends() {
         .unwrap()
         .unwrap();
 }
+
+/// A stand-in for the model server: answers every chat completion with `failing` as set, and
+/// records the requests it got.
+struct StubModel {
+    port: u16,
+    failing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    requests: std::sync::Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>,
+}
+
+async fn stub_model() -> StubModel {
+    use std::sync::{Arc, Mutex, atomic::AtomicBool};
+    let failing = Arc::new(AtomicBool::new(true));
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let (answer, seen) = (Arc::clone(&failing), Arc::clone(&requests));
+    let route = axum::routing::post(
+        move |headers: axum::http::HeaderMap, body: axum::Json<serde_json::Value>| async move {
+            let auth = headers
+                .get("authorization")
+                .map(|v| v.to_str().unwrap().to_owned())
+                .unwrap_or_default();
+            seen.lock().unwrap().push((auth, body.0));
+            let failing = answer.load(std::sync::atomic::Ordering::SeqCst);
+            let content = format!(
+                r#"<think>hm</think>{{"failing": {failing}, "reason": "spaghetti everywhere"}}"#
+            );
+            axum::Json(serde_json::json!({"choices": [{"message": {"content": content}}]}))
+        },
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let app = axum::Router::new().route("/v1/chat/completions", route);
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    StubModel {
+        port,
+        failing,
+        requests,
+    }
+}
+
+#[tokio::test]
+async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let kim = app.member("kim").await;
+    let model = stub_model().await;
+
+    // Home Assistant's broker is played by the fake printer's, which lets the same user in.
+    let mut options = rumqttc::MqttOptions::new("ha", "127.0.0.1", app.printer.mqtt_addr.port());
+    options.set_credentials(fakeprinter::USERNAME, app.printer.password.clone());
+    options.set_max_packet_size(1024 * 1024, 1024 * 1024);
+    let (ha, mut ha_events) = rumqttc::AsyncClient::new(options, 64);
+    ha.subscribe("printhub/#", rumqttc::QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    ha.subscribe("homeassistant/#", rumqttc::QoS::AtLeastOnce)
+        .await
+        .unwrap();
+    // Every payload per topic, oldest first.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(HashMap::<String, Vec<Vec<u8>>>::new()));
+    let record = std::sync::Arc::clone(&seen);
+    tokio::spawn(async move {
+        while let Ok(event) = ha_events.poll().await {
+            if let rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish)) = event {
+                record
+                    .lock()
+                    .unwrap()
+                    .entry(publish.topic.clone())
+                    .or_default()
+                    .push(publish.payload.to_vec());
+            }
+        }
+    });
+    let topic = |name: &str| {
+        seen.lock()
+            .unwrap()
+            .get(name)
+            .and_then(|all| all.last().cloned())
+    };
+    let count = |name: &str| seen.lock().unwrap().get(name).map_or(0, Vec::len);
+
+    // A job of the admin's, printing on the fake printer and past its first layers.
+    let admin_id = accounts::login_record(&app.db, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .0
+        .id;
+    let now = store::now();
+    let job = jobs::create(
+        &app.db,
+        &jobs::NewJob {
+            owner_id: admin_id,
+            name: "benchy.gcode",
+            source: jobs::Source::Gcode,
+            process_profile: None,
+            filament_profile: None,
+            supports: None,
+            infill_percent: None,
+            scale_percent: None,
+            level_bed: false,
+        },
+        now,
+    )
+    .await
+    .unwrap();
+    for (from, to) in [
+        (JobState::AwaitingConfirm, JobState::Queued),
+        (JobState::Queued, JobState::Uploading),
+        (JobState::Uploading, JobState::Printing),
+    ] {
+        jobs::transition(&app.db, job, from, to, None, now)
+            .await
+            .unwrap();
+    }
+    let filename = format!("benchy-{job}.gcode");
+    app.printer.add_file(&filename, b"G28\n");
+    let (other, _supervisor) = PrinterClient::start(ClientConfig {
+        host: "127.0.0.1".into(),
+        port: app.printer.mqtt_addr.port(),
+        serial: app.printer.serial.clone(),
+        password: app.printer.password.clone(),
+        timing: Timing::default(),
+    });
+    other.wait_until_registered(WAIT).await.unwrap();
+    other.start_print(&filename, vec![], false).await.unwrap();
+    app.printer.simulate_prints(Duration::from_secs(60));
+    // Past the second layer for PrintHub too, which hears the same status a moment later.
+    app.wait_for(|| async {
+        other
+            .snapshot()
+            .status
+            .is_some_and(|status| status.print_status.current_layer >= 3)
+    })
+    .await;
+
+    let port = model.port.to_string();
+    let mqtt_port = app.printer.mqtt_addr.port().to_string();
+    // An open dashboard hears about the alert without a reload.
+    let events = app.get("/events/printer", Some(&admin)).await;
+    let mut fields = vec![
+        ("mqtt_host", "127.0.0.1"),
+        ("mqtt_port", &mqtt_port),
+        ("mqtt_username", fakeprinter::USERNAME),
+        ("mqtt_password", &app.printer.password),
+        ("ssh_host", ""),
+        ("ssh_port", "22"),
+        ("ssh_user", ""),
+        ("model_host", "127.0.0.1"),
+        ("model_port", &port),
+        ("model_api_key", "secret-key"),
+        ("model_name", "vision"),
+        ("detect_enabled", "on"),
+        ("interval_minutes", "5"),
+        ("recheck_seconds", "30"),
+        ("confirm_count", "1"),
+        ("auto_pause", "on"),
+    ];
+    let saved = app.post("/admin/integrations", Some(&admin), &fields).await;
+    assert_eq!(saved.headers()[LOCATION], "/admin/integrations?done=saved");
+    let page = app
+        .get("/admin/integrations", Some(&admin))
+        .await
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        !page.contains("secret-key"),
+        "secrets are never shown again"
+    );
+    assert_eq!(
+        app.get("/admin/integrations", Some(&kim)).await.status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Detection wakes on the save and looks once the print is past its first layers.
+    // The frame is the last topic PrintHub publishes for an alert, so the others are in too.
+    app.wait_for(|| async { topic("printhub/flagged_frame").is_some() })
+        .await;
+    assert_eq!(topic("printhub/print_failing").as_deref(), Some(&b"ON"[..]));
+    let attributes: serde_json::Value =
+        serde_json::from_slice(&topic("printhub/print_failing/attributes").unwrap()).unwrap();
+    assert_eq!(attributes["reason"], "spaghetti everywhere");
+    assert_eq!(attributes["job"], "benchy.gcode");
+    assert!(
+        topic("printhub/flagged_frame")
+            .unwrap()
+            .starts_with(&[0xFF, 0xD8])
+    );
+    assert_eq!(
+        topic("printhub/model_reachable").as_deref(),
+        Some(&b"ON"[..])
+    );
+    let config: serde_json::Value = serde_json::from_slice(
+        &topic("homeassistant/image/printhub_flagged_frame/config").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(config["image_topic"], "printhub/flagged_frame");
+
+    let (auth, request) = model.requests.lock().unwrap()[0].clone();
+    assert_eq!(auth, "Bearer secret-key");
+    assert_eq!(request["model"], "vision");
+    let image = request["messages"][0]["content"][1]["image_url"]["url"]
+        .as_str()
+        .unwrap();
+    assert!(image.starts_with("data:image/jpeg;base64,/9"), "{image}");
+
+    app.wait_for(|| async { app.printer.requests_seen().contains(&1021) })
+        .await;
+    App::read_until(events, "False alarm, keep watching").await;
+
+    // Saving without touching the broker keeps the connection, so Home Assistant does not see
+    // the alert go unavailable and come back on.
+    let online = count("printhub/availability");
+    fields.retain(|(name, _)| *name != "interval_minutes");
+    fields.push(("interval_minutes", "10"));
+    let saved = app.post("/admin/integrations", Some(&admin), &fields).await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(count("printhub/availability"), online, "no reconnect");
+
+    let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
+    assert!(
+        dashboard.contains("The print may have failed"),
+        "{dashboard}"
+    );
+    assert!(dashboard.contains("spaghetti everywhere"));
+    assert!(dashboard.contains("/detector/dismiss"));
+    let frame = app.get("/detector/frame.jpg", Some(&kim)).await;
+    assert_eq!(frame.headers()[CONTENT_TYPE], "image/jpeg");
+    let stranger = app.get("/", Some(&kim)).await.text().await.unwrap();
+    assert!(!stranger.contains("/detector/dismiss"), "{stranger}");
+    assert_eq!(
+        app.post("/detector/dismiss", Some(&kim), &[])
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Latched: no further checks for this print until somebody calls it a false alarm.
+    let asked = model.requests.lock().unwrap().len();
+    model
+        .failing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let dismissed = app.post("/detector/dismiss", Some(&admin), &[]).await;
+    assert_eq!(dismissed.headers()[LOCATION], "/");
+    app.wait_for(|| async { topic("printhub/print_failing").as_deref() == Some(b"OFF") })
+        .await;
+    app.wait_for(|| async { model.requests.lock().unwrap().len() > asked })
+        .await;
+    let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
+    assert!(!dashboard.contains("The print may have failed"));
+}
+
+#[tokio::test]
+async fn integration_settings_are_validated() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let base = [
+        ("mqtt_port", "1883"),
+        ("ssh_port", "22"),
+        ("model_port", "8000"),
+        ("interval_minutes", "5"),
+        ("recheck_seconds", "30"),
+        ("confirm_count", "2"),
+    ];
+    for (field, value, message) in [
+        ("ssh_host", "-oProxyCommand=sh", "may only hold"),
+        ("ssh_host", "server-a", "Enter the SSH user name."),
+        ("detect_enabled", "on", "Enter the model"),
+    ] {
+        let mut fields = base.to_vec();
+        fields.push((field, value));
+        let response = app.post("/admin/integrations", Some(&admin), &fields).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "{field}={value}"
+        );
+        let page = response.text().await.unwrap();
+        assert!(page.contains(message), "{field}={value}: {page}");
+    }
+}

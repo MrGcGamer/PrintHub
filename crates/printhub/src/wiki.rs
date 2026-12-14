@@ -16,6 +16,10 @@ const SOURCES: &[(&str, &str)] = &[
     ("", include_str!("../wiki/index.md")),
     ("printer", include_str!("../wiki/printer/index.md")),
     ("printer/nozzle", include_str!("../wiki/printer/nozzle.md")),
+    (
+        "printer/failure-detection",
+        include_str!("../wiki/printer/failure-detection.md"),
+    ),
     ("queue", include_str!("../wiki/queue/index.md")),
     ("queue/upload", include_str!("../wiki/queue/upload.md")),
     ("queue/waiting", include_str!("../wiki/queue/waiting.md")),

@@ -99,6 +99,12 @@ for _ in {1..60}; do
   sleep 1
 done
 check "docker healthcheck" healthy "$health"
+# Saving an SSH server makes PrintHub generate its key with ssh-keygen, as the app user.
+curl -s -o /dev/null -b "$J" -H "Origin: $B" --data-urlencode ssh_host=127.0.0.1 \
+  -d 'ssh_port=22&ssh_user=pi&model_host=10.0.0.5&model_port=8000&mqtt_port=1883' \
+  -d 'interval_minutes=5&recheck_seconds=30&confirm_count=2' $B/admin/integrations
+check "ssh key generated for the tunnel" yes \
+  "$(curl -s -b "$J" $B/admin/integrations | grep -q 'permitopen=&#34;10.0.0.5:8000&#34; ssh-ed25519' && echo yes)"
 
 docker stop -t 15 printhub-smoke-serve >/dev/null
 check "serve exits cleanly on SIGTERM" 0 "$(docker inspect -f '{{.State.ExitCode}}' printhub-smoke-serve)"

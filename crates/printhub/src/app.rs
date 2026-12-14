@@ -15,7 +15,9 @@ use crate::{
     camera::{self, CameraHub},
     cc2::{LinkState, PrinterSnapshot, upload::Uploader},
     config::Config,
-    dispatcher,
+    detector::{self, DetectorStatus},
+    dispatcher, homeassistant,
+    integrations::{self, Settings},
     inventory::{self, Binding, InventoryError},
     jobs::{self, JobError, MountedNozzle},
     printer::PrinterLink,
@@ -55,6 +57,11 @@ pub struct Shared {
     /// Bumped by whatever ends sessions, so open camera and status streams check whether theirs
     /// still holds. Call `sessions_ended()` after logging out, disabling or a password change.
     pub sessions_ended: watch::Sender<()>,
+    /// The Integrations page's settings; whoever saves them sends the new value here.
+    pub integrations: watch::Sender<Settings>,
+    pub detector: watch::Sender<DetectorStatus>,
+    /// Makes the detector look now, after a settings change or a false alarm.
+    pub detector_wake: Notify,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +92,9 @@ impl AppState {
         let nozzle = jobs::mounted_nozzle(&db, config.nozzle)
             .await
             .context("loading the mounted nozzle")?;
+        let settings = integrations::load(&db)
+            .await
+            .context("loading the integration settings")?;
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .build()?;
@@ -111,6 +121,9 @@ impl AppState {
             file_layers: watch::Sender::new(None),
             queue_changed: Notify::new(),
             sessions_ended: watch::Sender::new(()),
+            integrations: watch::Sender::new(settings),
+            detector: watch::Sender::new(DetectorStatus::default()),
+            detector_wake: Notify::new(),
         })))
     }
 
@@ -216,6 +229,8 @@ pub fn spawn_tasks(state: &AppState) {
     tokio::spawn(purge_expired(state.clone()));
     tokio::spawn(unbind_emptied_trays(state.clone()));
     tokio::spawn(dispatcher::run(state.clone()));
+    tokio::spawn(detector::run(state.clone()));
+    tokio::spawn(homeassistant::run(state.clone()));
 }
 
 fn load_slicer(config: &Config) -> Option<Slicer> {

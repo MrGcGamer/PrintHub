@@ -16,6 +16,7 @@ use tokio_stream::{StreamExt, wrappers::WatchStream};
 use super::{
     AppState,
     error::{AppError, render},
+    integrations::AlertBanner,
     session::CurrentUser,
     views::PrinterCard,
 };
@@ -57,7 +58,7 @@ struct Notice<'a> {
 }
 
 /// The printer card, re-rendered when the printer, the tray bindings or the mounted nozzle
-/// change, at most twice a second. All three are watch channels that keep only their newest
+/// change, at most twice a second; and the failure alert, whenever the detector reports. All three are watch channels that keep only their newest
 /// value, and the card is built from the newest of each, so throttling drops stale states
 /// rather than queueing them.
 pub async fn printer_events(
@@ -70,6 +71,17 @@ pub async fn printer_events(
     let may_control = accounts::has_permission(&state.db, &user, Permission::ControlPrint)
         .await
         .unwrap_or(false);
+    let alerts = {
+        let user = user.clone();
+        WatchStream::new(state.detector.subscribe()).map(move |status| {
+            let banner = AlertBanner::new(status.alert.as_ref(), &user, may_control);
+            let html = banner.render().unwrap_or_else(|err| {
+                tracing::error!(%err, "rendering the failure alert");
+                String::new()
+            });
+            Ok(Event::default().event("alert").data(html))
+        })
+    };
     let printer = state.printer.subscribe();
     let bindings = state.bindings.subscribe();
     let nozzle = state.nozzle.subscribe();
@@ -104,7 +116,8 @@ pub async fn printer_events(
                 Ok(Event::default().event("printer").data(html))
             }
         });
-    Sse::new(futures::StreamExt::take_until(stream, ended)).keep_alive(KeepAlive::default())
+    Sse::new(futures::StreamExt::take_until(stream.merge(alerts), ended))
+        .keep_alive(KeepAlive::default())
 }
 
 /// Admins and `ControlPrint` holders control any print; everybody else only a print of their
