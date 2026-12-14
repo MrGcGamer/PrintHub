@@ -4,3 +4,6 @@
 # OrcaSlicer drops its own log in whatever directory it is run from.
 /[0-9][0-9][0-9][0-9][0-9].log
 .DS_Store
+# Session handoff and the list of what was installed on the Mac, kept untracked on purpose.
+/STATUS.md
+/CLEANUP.md
