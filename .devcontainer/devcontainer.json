@@ -1,0 +1,68 @@
+// Rust - based on the master dev container template.
+// Format details: https://aka.ms/devcontainer.json
+{
+	// ADJUST: name shown in VS Code's bottom-left corner
+	"name": "rust",
+
+	// Debian 13 base + shared tools (Claude Code, uv, trafilatura, rtk), built and cached
+	// from .devcontainer/Dockerfile. Languages come from features below.
+	"build": { "dockerfile": "Dockerfile" },
+
+	// rustup + stable toolchain with rust-analyzer, rust-src, rustfmt, clippy.
+	// Also adds the rust-analyzer, CodeLLDB and Even Better TOML extensions.
+	"features": {
+		"ghcr.io/devcontainers/features/rust:1": {}
+	},
+
+	// Runs on the Mac before the container starts: per-project network,
+	// and creates any missing Claude config paths (Docker fails on missing mount sources)
+	"initializeCommand": "bash .devcontainer/init-host.sh ${localWorkspaceFolderBasename}",
+
+	"runArgs": [
+		// Own network per project: containers of different projects can't reach each other
+		"--network=devnet-${localWorkspaceFolderBasename}",
+		// ADJUST: RAM cap for this container (keep both values equal = no swapping)
+		"--memory=8g", "--memory-swap=8g",
+		"--pids-limit=2048"
+	],
+
+	"mounts": [
+		// Claude Code config from the Mac, read-only: usable here, but not changeable
+		"source=${localEnv:HOME}/.claude/CLAUDE.md,target=/mnt/host-claude/CLAUDE.md,type=bind,readonly",
+		"source=${localEnv:HOME}/.claude/settings.json,target=/mnt/host-claude/settings.json,type=bind,readonly",
+		"source=${localEnv:HOME}/.claude/commands,target=/mnt/host-claude/commands,type=bind,readonly",
+		"source=${localEnv:HOME}/.claude/agents,target=/mnt/host-claude/agents,type=bind,readonly",
+		"source=${localEnv:HOME}/.claude/skills,target=/mnt/host-claude/skills,type=bind,readonly",
+		"source=${localEnv:HOME}/.claude/plugins,target=/mnt/host-claude/plugins,type=bind,readonly",
+		// Many skills are relative symlinks (../../.agents/skills/X); from /mnt/host-claude/skills
+		// they resolve to /mnt/.agents, so the Mac's ~/.agents must sit exactly there
+		"source=${localEnv:HOME}/.agents,target=/mnt/.agents,type=bind,readonly",
+		// Writable drop-off for proposed GLOBAL skills; review and move them on the Mac
+		"source=${localEnv:HOME}/.claude/skills-inbox,target=/home/vscode/.claude/skills-inbox,type=bind",
+		// Claude session history + notes for THIS project, kept across rebuilds
+		"source=claude-projects-${localWorkspaceFolderBasename},target=/home/vscode/.claude/projects,type=volume",
+		// Downloaded crates: survive rebuilds. Lives in the feature's CARGO_HOME, outside
+		// the home folder, so project-setup.sh fixes its ownership instead of fix-perms.sh
+		"source=cargo-registry-${localWorkspaceFolderBasename},target=/usr/local/cargo/registry,type=volume"
+	],
+
+	"customizations": {
+		"vscode": {
+			"extensions": []
+		}
+	},
+
+	// Per-container setup (config links, plugins); tools are already in the image
+	"postCreateCommand": "bash .devcontainer/setup.sh",
+
+	// On every start: fix ownership of root-owned mount points/volumes in the home folder
+	"postStartCommand": "bash .devcontainer/fix-perms.sh",
+
+	// Claude Code auth: token from a differently named variable on the Mac,
+	// so it never affects Claude Code running on the host itself
+	"remoteEnv": {
+		"CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_DEVCONTAINER_TOKEN}"
+	},
+
+	"remoteUser": "vscode"
+}
