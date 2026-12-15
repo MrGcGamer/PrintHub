@@ -278,6 +278,15 @@ impl PrinterClient {
             .map(drop)
     }
 
+    pub async fn set_bed_temperature(&self, celsius: i64) -> Result<(), CommandError> {
+        let params = methods::SetBedTemperature {
+            heater_bed: celsius,
+        };
+        self.request(methods::SET_TEMPERATURE, params)
+            .await
+            .map(drop)
+    }
+
     pub async fn set_video_stream(&self, enable: bool) -> Result<(), CommandError> {
         self.request(methods::VIDEO_STREAM, VideoStream { enable })
             .await

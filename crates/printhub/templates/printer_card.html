@@ -13,6 +13,10 @@
     {% endif %}
     <button class="danger" hx-post="/printer/stop" hx-target="#control-result" hx-confirm="Stop the current print? It cannot be resumed.">Stop</button>
     <a class="help" href="/wiki/printer#pause-resume-and-stop" aria-label="Help: pause, resume and stop">?</a>
+    {% if let Some(target) = card.bed_raise %}
+    <button class="secondary" hx-post="/printer/bed-raise" hx-target="#control-result" hx-confirm="Raise the bed to {{ target }} °C for the rest of this print? It works once per print.">Bed to {{ target }} °C</button>
+    <a class="help" href="/wiki/printer#raise-the-bed" aria-label="Help: raising the bed temperature">?</a>
+    {% endif %}
   </div>
   {% endif %}
 </div>

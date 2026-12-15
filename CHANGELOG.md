@@ -16,6 +16,10 @@ All notable changes to this project are recorded here, following
 
 ### Added
 
+- **Bed to … °C** on the printer card and the job page raises the bed temperature by 10 °C for
+  the rest of a print that starts lifting off, once per print, from the third layer on. For
+  whoever may pause the print. The printer command (1028) is untried on the real printer.
+
 - Failure detection: while a print runs, a vision model on an OpenAI-compatible server looks at
   the camera and at a drawing of what should be on the bed by now, seen from the camera's own
   measured position, both cropped to the part. When it calls the print failing several times in a row,

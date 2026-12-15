@@ -59,6 +59,7 @@ pub async fn dashboard(
         &bindings,
         &mounted,
         state.layer_total(&snapshot).await,
+        state.bed_raised.lock().unwrap().clone().as_deref(),
     );
     let nozzle_choices = may_record_nozzle.then(|| {
         Nozzle::ALL

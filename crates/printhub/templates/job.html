@@ -81,6 +81,10 @@
   <button class="secondary" hx-post="/printer/pause" hx-target="#control-result">Pause</button>
   <button class="secondary" hx-post="/printer/resume" hx-target="#control-result">Resume</button>
   {% endif %}
+  {% if let Some(target) = job.bed_raise %}
+  <button class="secondary" hx-post="/printer/bed-raise" hx-target="#control-result" hx-confirm="Raise the bed to {{ target }} °C for the rest of this print? It works once per print.">Bed to {{ target }} °C</button>
+  <a class="help" href="/wiki/printer#raise-the-bed" aria-label="Help: raising the bed temperature">?</a>
+  {% endif %}
   {% if job.can_requeue %}<form method="post" action="/jobs/{{ job.id }}/requeue"><button class="secondary">Retry</button></form>{% endif %}
   {% if job.can_cancel %}<form method="post" action="/jobs/{{ job.id }}/cancel"><button class="danger">{% if job.printing %}Stop the print{% else %}Cancel the job{% endif %}</button></form>{% endif %}
 </div>

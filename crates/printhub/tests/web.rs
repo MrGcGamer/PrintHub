@@ -1297,6 +1297,60 @@ async fn job_files_download_under_the_uploaded_name() {
 }
 
 #[tokio::test]
+async fn the_bed_is_raised_once_per_print() {
+    let app = app().await;
+    let admin = app.login("admin", ADMIN_PASSWORD).await;
+    let sam = app.member("sam").await;
+    app.printer.add_file("warping.gcode", b"G28\n");
+    let (other, _supervisor) = PrinterClient::start(ClientConfig {
+        host: "127.0.0.1".into(),
+        port: app.printer.mqtt_addr.port(),
+        serial: app.printer.serial.clone(),
+        password: app.printer.password.clone(),
+        timing: Timing::default(),
+    });
+    other.wait_until_registered(WAIT).await.unwrap();
+    other
+        .start_print("warping.gcode", vec![], false)
+        .await
+        .unwrap();
+    app.printer.simulate_prints(Duration::from_secs(60));
+    // The slicer sets the bed again as layer 2 starts, so the offer comes from layer 3.
+    app.wait_for(|| async {
+        app.state.printer.snapshot().status.is_some_and(|status| {
+            status.print_status.current_layer >= 3 && status.heater_bed.target > 0.0
+        })
+    })
+    .await;
+    let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
+    assert!(dashboard.contains("Bed to 70 °C"), "{dashboard}");
+    assert_eq!(
+        app.post("/printer/bed-raise", Some(&sam), &[])
+            .await
+            .status(),
+        StatusCode::FORBIDDEN,
+        "not sam's print"
+    );
+
+    let raised = app.post("/printer/bed-raise", Some(&admin), &[]).await;
+    assert!(raised.text().await.unwrap().contains("Bed set to 70 °C."));
+    app.wait_for(|| async {
+        app.state
+            .printer
+            .snapshot()
+            .status
+            .is_some_and(|status| status.heater_bed.target == 70.0)
+    })
+    .await;
+    let again = app.post("/printer/bed-raise", Some(&admin), &[]).await;
+    assert!(again.text().await.unwrap().contains("once per print"));
+    let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
+    assert!(!dashboard.contains("Bed to 80"), "{dashboard}");
+    let sent = app.printer.requests_seen();
+    assert_eq!(sent.iter().filter(|&&method| method == 1028).count(), 1);
+}
+
+#[tokio::test]
 async fn anyone_logged_in_switches_the_light() {
     let app = app().await;
     let sam = app.member("sam").await;

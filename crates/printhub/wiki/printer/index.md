@@ -46,6 +46,14 @@ A stopped print cannot be resumed. Its job ends as Cancelled, and the filament i
 that point is charged to the spools, as described under
 [How prints use filament](/wiki/filament/weighing#how-prints-use-filament).
 
+## Raise the bed
+
+When a print starts lifting off the bed, **Bed to … °C** raises the bed's temperature by 10 °C
+for the rest of the print. It is there for whoever may pause the print, once per print, from
+the third layer on: the slicer sets the bed temperature again as the second layer starts,
+which would undo an earlier raise. The button is gone once used; a raised print shows the new
+target next to *Bed*.
+
 ## Light
 
 The button on the camera picture turns the printer's chamber light on and off, whoever is

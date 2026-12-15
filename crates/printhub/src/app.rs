@@ -62,6 +62,9 @@ pub struct Shared {
     pub detector: watch::Sender<DetectorStatus>,
     /// Makes the detector look now, after a settings change or a false alarm.
     pub detector_wake: Notify,
+    /// The print whose bed *Raise the bed* already raised, as `views::print_key`.
+    // shortcut: kept in memory, so after a restart the same print can be raised once more.
+    pub bed_raised: std::sync::Mutex<Option<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +127,7 @@ impl AppState {
             integrations: watch::Sender::new(settings),
             detector: watch::Sender::new(DetectorStatus::default()),
             detector_wake: Notify::new(),
+            bed_raised: std::sync::Mutex::new(None),
         })))
     }
 

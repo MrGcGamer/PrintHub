@@ -9,6 +9,7 @@ pub const START_PRINT: u32 = 1020;
 pub const PAUSE_PRINT: u32 = 1021;
 pub const STOP_PRINT: u32 = 1022;
 pub const RESUME_PRINT: u32 = 1023;
+pub const SET_TEMPERATURE: u32 = 1028;
 pub const SET_LIGHT: u32 = 1029;
 pub const PRINT_TASK_LIST: u32 = 1036;
 pub const VIDEO_STREAM: u32 = 1042;
@@ -94,6 +95,13 @@ pub struct VideoStream {
 #[derive(Debug, Serialize)]
 pub struct SetLight {
     pub power: i64,
+}
+
+/// elegoo-link sends 1028 as `{"heater_bed": °C, "extruder": °C}`, either key optional, though its
+/// own method table leaves 1028 commented out (as it does 1029); untried on the real printer.
+#[derive(Debug, Serialize)]
+pub struct SetBedTemperature {
+    pub heater_bed: i64,
 }
 
 #[derive(Debug, Serialize)]

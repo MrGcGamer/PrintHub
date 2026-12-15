@@ -44,6 +44,8 @@ pub struct PrinterCard {
     pub can_control: bool,
     /// The chamber light, when the printer has reported its state.
     pub light: Option<bool>,
+    /// The bed target *Raise the bed* would set, while it is on offer to this user.
+    pub bed_raise: Option<i64>,
 }
 
 pub struct Temperature {
@@ -83,6 +85,7 @@ impl PrinterCard {
         bindings: &[Binding],
         mounted: &MountedNozzle,
         total_layers: Option<i64>,
+        bed_raised: Option<&str>,
     ) -> Self {
         let nozzle_size = format!("{} mm", mounted.nozzle.as_str());
         let nozzle_note = match &mounted.recorded {
@@ -127,6 +130,7 @@ impl PrinterCard {
                 trays,
                 can_control: false,
                 light: None,
+                bed_raise: None,
             };
         };
 
@@ -135,6 +139,7 @@ impl PrinterCard {
         let busy = machine.state() == MachineState::Printing;
         let finished =
             machine.state() == MachineState::Idle && machine.sub_status == sub::COMPLETED;
+        let can_control = connected && (user.is_admin() || may_control);
         Self {
             connected,
             link,
@@ -154,10 +159,35 @@ impl PrinterCard {
             nozzle_note,
             bed: Some(temperature_view(&status.heater_bed)),
             trays,
-            can_control: connected && (user.is_admin() || may_control),
+            can_control,
             light: connected.then_some(status.led.status > 0),
+            bed_raise: can_control.then(|| bed_raise(status, bed_raised)).flatten(),
         }
     }
+}
+
+/// How much *Raise the bed* adds to the bed's target, once per print.
+pub const BED_RAISE: i64 = 10;
+/// OrcaSlicer sets the bed again as layer 2 starts, which would undo an earlier raise.
+const BED_RAISE_FROM_LAYER: i64 = 3;
+
+/// Tells one print from the next, even a retry of the same job under the same filename.
+pub fn print_key(status: &StatusView) -> String {
+    format!(
+        "{} {}",
+        status.print_status.filename, status.print_status.uuid
+    )
+}
+
+/// The bed target *Raise the bed* would set: while printing from the third layer on, with the bed
+/// heating, and only if this print has not been raised yet (`raised`, as `print_key`).
+pub fn bed_raise(status: &StatusView, raised: Option<&str>) -> Option<i64> {
+    let target = status.heater_bed.target.round() as i64;
+    (status.machine_status.state() == MachineState::Printing
+        && status.print_status.current_layer >= BED_RAISE_FROM_LAYER
+        && target > 0
+        && raised != Some(print_key(status).as_str()))
+    .then_some(target + BED_RAISE)
 }
 
 /// Firmware 02.01.00.00 counts `current_layer` up but leaves `total_layer` at 0, so the total
@@ -349,6 +379,29 @@ mod tests {
             },
             ..StatusView::default()
         }
+    }
+
+    #[test]
+    fn the_bed_is_offered_from_the_third_layer_once_per_print() {
+        let mut printing = status(2, 2075);
+        printing.print_status.filename = "cube-7.gcode".into();
+        printing.print_status.uuid = "task-1".into();
+        printing.print_status.current_layer = 2;
+        printing.heater_bed.target = 60.0;
+        assert_eq!(bed_raise(&printing, None), None, "layer 2 would undo it");
+        printing.print_status.current_layer = 3;
+        assert_eq!(bed_raise(&printing, None), Some(70));
+        let key = print_key(&printing);
+        assert_eq!(bed_raise(&printing, Some(&key)), None, "raised already");
+        let mut retry = printing.clone();
+        retry.print_status.uuid = "task-2".into();
+        assert_eq!(
+            bed_raise(&retry, Some(&key)),
+            Some(70),
+            "same file, new print"
+        );
+        printing.heater_bed.target = 0.0;
+        assert_eq!(bed_raise(&printing, None), None, "bed off");
     }
 
     #[test]

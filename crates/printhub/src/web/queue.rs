@@ -663,6 +663,8 @@ struct JobView {
     printing: bool,
     can_cancel: bool,
     can_requeue: bool,
+    /// As on the printer card, for whoever may stop this print.
+    bed_raise: Option<i64>,
     created: String,
     /// Downloads, named as they would be saved. Absent while the file is not on disk yet.
     model_file: Option<String>,
@@ -797,6 +799,13 @@ async fn job_detail(
     } else {
         Vec::new()
     };
+    let bed_raise = (job.state == JobState::Printing && job.cancellable_by(&user, control_any))
+        .then(|| {
+            let status = state.printer.snapshot().status?;
+            (status.print_status.filename == job.printer_filename()).then_some(())?;
+            views::bed_raise(&status, state.bed_raised.lock().unwrap().as_deref())
+        })
+        .flatten();
     let page = JobPage {
         job: JobView {
             id: job.id,
@@ -816,6 +825,7 @@ async fn job_detail(
             printing: job.state == JobState::Printing,
             can_cancel: job.cancellable_by(&user, control_any),
             can_requeue: job.retryable_by(&user, &tools, has_gcode),
+            bed_raise,
             created: views::format_time(job.created_at),
             model_file: exists(&jobs::model_path(&state.config.data_dir, id))
                 .await

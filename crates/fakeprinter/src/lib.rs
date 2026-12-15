@@ -85,6 +85,8 @@ struct PrinterState {
     /// `[temperature, target]`.
     extruder: [f64; 2],
     heater_bed: [f64; 2],
+    /// A bed target set by method 1028 for the running print, instead of `BED_TARGET`.
+    bed_target: Option<f64>,
     /// Seconds a simulated print has run, not counting pauses.
     elapsed: u64,
     registration_reply: String,
@@ -331,6 +333,7 @@ impl PrinterState {
             led: 0,
             extruder: [AMBIENT, 0.0],
             heater_bed: [AMBIENT, 0.0],
+            bed_target: None,
             elapsed: 0,
             registration_reply: "ok".into(),
             answer_pings: true,
@@ -396,7 +399,7 @@ impl Shared {
             let mut state = self.state.lock().unwrap();
             let printing = state.status == 2;
             let (nozzle, bed) = if printing {
-                (NOZZLE_TARGET, BED_TARGET)
+                (NOZZLE_TARGET, state.bed_target.unwrap_or(BED_TARGET))
             } else {
                 (0.0, 0.0)
             };
@@ -593,6 +596,7 @@ impl Shared {
                 state.sub_status = 2075;
                 state.progress = 0;
                 state.elapsed = 0;
+                state.bed_target = None;
                 state.filename = filename.clone();
                 state.uuid = format!("fake-task-{}", state.task_counter);
                 state.started.push(params.clone());
@@ -638,6 +642,19 @@ impl Shared {
                 (
                     json!({"error_code": 0}),
                     Some(json!({"led": {"status": state.led}})),
+                )
+            }
+            1028 => {
+                let Some(target) = params["heater_bed"].as_f64() else {
+                    return (json!({"error_code": 1003}), None);
+                };
+                state.bed_target = Some(target);
+                state.heater_bed[1] = target;
+                (
+                    json!({"error_code": 0}),
+                    Some(
+                        json!({"heater_bed": {"temperature": state.heater_bed[0], "target": target}}),
+                    ),
                 )
             }
             1042 => (json!({"error_code": 0}), None),

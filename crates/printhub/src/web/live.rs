@@ -18,7 +18,7 @@ use super::{
     error::{AppError, render},
     integrations::{AlertBanner, CheckLine},
     session::CurrentUser,
-    views::PrinterCard,
+    views::{self, PrinterCard},
 };
 use crate::{
     accounts::{self, Permission},
@@ -119,6 +119,7 @@ pub async fn printer_events(
                 let bindings = bindings.borrow().clone();
                 let mounted = nozzle.borrow().clone();
                 let total_layers = state.layer_total(&snapshot).await;
+                let raised = state.bed_raised.lock().unwrap().clone();
                 let partial = PrinterCardPartial {
                     card: PrinterCard::new(
                         &snapshot,
@@ -127,6 +128,7 @@ pub async fn printer_events(
                         &bindings,
                         &mounted,
                         total_layers,
+                        raised.as_deref(),
                     ),
                 };
                 let html = partial.render().unwrap_or_else(|err| {
@@ -165,17 +167,40 @@ pub async fn control(
         return notice("error", "The printer is not connected.");
     };
     let (result, done) = match action.as_str() {
-        "pause" => (client.pause().await, "Pause sent."),
-        "resume" => (client.resume().await, "Resume sent."),
-        "stop" => (client.stop().await, "Stop sent."),
-        "light-on" => (client.set_light(true).await, "Light on."),
-        "light-off" => (client.set_light(false).await, "Light off."),
+        "pause" => (client.pause().await, "Pause sent.".to_owned()),
+        "resume" => (client.resume().await, "Resume sent.".to_owned()),
+        "stop" => (client.stop().await, "Stop sent.".to_owned()),
+        "light-on" => (client.set_light(true).await, "Light on.".to_owned()),
+        "light-off" => (client.set_light(false).await, "Light off.".to_owned()),
+        "bed-raise" => {
+            // Claimed before asking the printer, so a double click cannot raise twice.
+            let claimed = {
+                let mut raised = state.bed_raised.lock().unwrap();
+                let status = state.printer.snapshot().status;
+                let offer = status.as_ref().and_then(|status| {
+                    views::bed_raise(status, raised.as_deref())
+                        .map(|target| (target, views::print_key(status)))
+                });
+                offer.map(|(target, key)| (target, raised.replace(key)))
+            };
+            let Some((target, before)) = claimed else {
+                return notice(
+                    "error",
+                    "The bed can be raised once per print, from the third layer on.",
+                );
+            };
+            let result = client.set_bed_temperature(target).await;
+            if result.is_err() {
+                *state.bed_raised.lock().unwrap() = before;
+            }
+            (result, format!("Bed set to {target} °C."))
+        }
         _ => return Err(AppError::NotFound),
     };
     match result {
         Ok(()) => {
             tracing::info!(username = %current.user.username, action, "printer control");
-            notice("notice", done)
+            notice("notice", &done)
         }
         Err(err) => notice("error", &format!("The printer refused: {err}")),
     }
