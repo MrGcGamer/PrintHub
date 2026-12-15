@@ -18,11 +18,12 @@ use super::{
     error::{AppError, render},
     integrations::{AlertBanner, CheckLine},
     session::CurrentUser,
-    views::{self, PrinterCard},
+    views::{self, BED_RAISE, BED_RAISE_FROM_LAYER, BedRaise, BedRaiseRequest, PrinterCard},
 };
 use crate::{
     accounts::{self, Permission},
     camera,
+    cc2::CommandError,
     jobs::{self, JobState},
     store,
 };
@@ -132,7 +133,7 @@ pub async fn printer_events(
                     &bindings,
                     &mounted,
                     total_layers,
-                    raised.as_deref(),
+                    raised.as_ref(),
                 );
                 card.can_record_nozzle = may_record_nozzle;
                 let partial = PrinterCardPartial { card };
@@ -178,26 +179,32 @@ pub async fn control(
         "light-on" => (client.set_light(true).await, "Light on.".to_owned()),
         "light-off" => (client.set_light(false).await, "Light off.".to_owned()),
         "bed-raise" => {
-            // Claimed before asking the printer, so a double click cannot raise twice.
-            let claimed = {
-                let mut raised = state.bed_raised.lock().unwrap();
+            // Recorded under the lock, so a double click cannot ask twice.
+            let asked = {
+                let mut request = state.bed_raised.lock().unwrap();
                 let status = state.printer.snapshot().status;
-                let offer = status.as_ref().and_then(|status| {
-                    views::bed_raise(status, raised.as_deref())
-                        .map(|target| (target, views::print_key(status)))
+                let key = status.as_ref().and_then(|status| {
+                    matches!(
+                        views::bed_raise(status, request.as_ref()),
+                        Some(BedRaise::Now(_) | BedRaise::Later)
+                    )
+                    .then(|| views::print_key(status))
                 });
-                offer.map(|(target, key)| (target, raised.replace(key)))
+                key.map(|key| *request = Some(BedRaiseRequest { key, sent: false }))
+                    .is_some()
             };
-            let Some((target, before)) = claimed else {
+            if !asked {
+                return notice("error", "The bed can be raised once per print.");
+            }
+            let Some((target, result)) = raise_bed_if_due(&state).await else {
+                tracing::info!(username = %current.user.username, "bed raise asked for later");
                 return notice(
-                    "error",
-                    "The bed can be raised once per print, from the third layer on.",
+                    "notice",
+                    &format!(
+                        "The bed goes up {BED_RAISE} °C as layer {BED_RAISE_FROM_LAYER} starts."
+                    ),
                 );
             };
-            let result = client.set_bed_temperature(target).await;
-            if result.is_err() {
-                *state.bed_raised.lock().unwrap() = before;
-            }
             (result, format!("Bed set to {target} °C."))
         }
         _ => return Err(AppError::NotFound),
@@ -208,6 +215,36 @@ pub async fn control(
             notice("notice", &done)
         }
         Err(err) => notice("error", &format!("The printer refused: {err}")),
+    }
+}
+
+/// Sends *Raise the bed* asked for this print once the print has reached its layer, returning the
+/// target and the printer's answer when it sent one. Whoever calls first claims the request, so
+/// the button and the task below cannot both send it.
+async fn raise_bed_if_due(state: &AppState) -> Option<(i64, Result<(), CommandError>)> {
+    let client = state.printer.client()?;
+    let target = {
+        let mut request = state.bed_raised.lock().unwrap();
+        let target = views::bed_raise_due(&state.printer.snapshot().status?, request.as_ref())?;
+        request.as_mut()?.sent = true;
+        target
+    };
+    let result = client.set_bed_temperature(target).await;
+    if let Err(err) = &result {
+        // Offered again, so whoever asked sees that it did not happen and can try once more.
+        tracing::warn!(%err, target, "raising the bed failed");
+        *state.bed_raised.lock().unwrap() = None;
+    }
+    Some((target, result))
+}
+
+/// Sends a *Raise the bed* asked before its layer as soon as the print reaches it.
+pub(crate) async fn raise_bed_when_due(state: AppState) {
+    let mut printer = state.printer.subscribe();
+    while printer.changed().await.is_ok() {
+        if let Some((target, Ok(()))) = raise_bed_if_due(&state).await {
+            tracing::info!(target, "raised the bed as asked");
+        }
     }
 }
 

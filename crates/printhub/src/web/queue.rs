@@ -675,7 +675,7 @@ struct JobView {
     can_cancel: bool,
     can_requeue: bool,
     /// As on the printer card, for whoever may stop this print.
-    bed_raise: Option<i64>,
+    bed_raise: Option<views::BedRaise>,
     created: String,
     /// Downloads, named as they would be saved. Absent while the file is not on disk yet.
     model_file: Option<String>,
@@ -814,7 +814,7 @@ async fn job_detail(
         .then(|| {
             let status = state.printer.snapshot().status?;
             (status.print_status.filename == job.printer_filename()).then_some(())?;
-            views::bed_raise(&status, state.bed_raised.lock().unwrap().as_deref())
+            views::bed_raise(&status, state.bed_raised.lock().unwrap().as_ref())
         })
         .flatten();
     let page = JobPage {

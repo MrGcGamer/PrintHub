@@ -19,19 +19,24 @@
     <form method="post" action="/printer/bed-clear"><button>The bed is clear</button></form>
   </div>
   {% endif %}
+  {% if upcoming.is_empty() && recent.is_empty() %}
   <h2>Up next</h2>
-  {% if upcoming.is_empty() %}
   <p class="muted">Nothing is waiting.</p>
   {% else %}
-  {% let rows = upcoming %}
-  <div class="queue-scroll">{% include "job_rows.html" %}</div>
+  {# One table for both groups, so their columns line up. #}
+  <div class="queue-scroll"><table class="rows cards">
+    {% include "job_head.html" %}
+    <tbody>
+      <tr class="group"><td colspan="8"><h2>Up next</h2></td></tr>
+      {% for row in upcoming %}{% include "job_row.html" %}{% else %}<tr class="group"><td colspan="8" class="muted">Nothing is waiting.</td></tr>{% endfor %}
+    </tbody>
+    {% if !recent.is_empty() %}
+    <tbody>
+      <tr class="group"><td colspan="8"><h2>Recent</h2></td></tr>
+      {% for row in recent %}{% include "job_row.html" %}{% endfor %}
+    </tbody>
+    {% endif %}
+  </table></div>
   {% endif %}
 </section>
-{% if !recent.is_empty() %}
-<section class="panel">
-  <h2>Recent</h2>
-  {% let rows = recent %}
-  <div class="queue-scroll">{% include "job_rows.html" %}</div>
-</section>
-{% endif %}
 {% endblock %}

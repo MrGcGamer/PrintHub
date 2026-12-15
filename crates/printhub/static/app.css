@@ -489,7 +489,7 @@ a.quiet:hover { color: var(--accent); }
 /* The nozzle's mounted size and *Change* sit right of its label and temperature, so its box is
    no taller than the bed's; who recorded the size is in *Change*'s form. */
 .temps .split { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; }
-.temps .split > :last-child { margin-left: auto; }
+.temps .split > :last-child:not(:first-child) { margin-left: auto; }
 .temps .nozzle-size { font: 600 0.85rem var(--mono); }
 .temps .nozzle-size .muted { font-weight: 400; font-size: 0.8rem; }
 .temps .change { font-size: 0.85rem; font-weight: 600; color: var(--accent); }
@@ -502,12 +502,20 @@ th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid var(
 /* A `display: flex` cell is not a table cell: it lands in an anonymous one and draws its
    border at its own height, not the row's. The wrapper keeps the cell a cell. */
 td.actions > .row-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+table.rows td.actions > .row-actions { flex-wrap: nowrap; }
 td form { margin: 0; }
 td.preview { width: 48px; padding-right: 0; }
 td.preview img { display: block; }
 table.rows thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 table.rows tbody tr:hover { background: var(--bg); }
 table.rows tr.current { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+/* Up next and Recent are group rows of one table, so both groups share their columns; the h2
+   keeps the page outline. */
+table.rows tr.group td { padding: 1.75rem 0 0.5rem; }
+table.rows tbody:first-of-type tr.group:first-child td { padding-top: 1rem; }
+table.rows tr.group + tr.group td { padding-top: 0; }
+table.rows tr.group h2 { margin: 0; }
+table.rows tbody tr.group:hover { background: none; }
 table.rows .state { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 table.rows tr.current .state, table.rows .state.printing, table.rows .state.uploading { color: var(--accent); }
 table.rows .state.queued, table.rows .state.slicing { color: var(--text); }

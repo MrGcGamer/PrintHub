@@ -1314,16 +1314,16 @@ async fn the_bed_is_raised_once_per_print() {
         .start_print("warping.gcode", vec![], false)
         .await
         .unwrap();
-    app.printer.simulate_prints(Duration::from_secs(60));
-    // The slicer sets the bed again as layer 2 starts, so the offer comes from layer 3.
+    // Layer 3 about six seconds in: time to ask before it.
+    app.printer.simulate_prints(Duration::from_secs(300));
     app.wait_for(|| async {
         app.state.printer.snapshot().status.is_some_and(|status| {
-            status.print_status.current_layer >= 3 && status.heater_bed.target > 0.0
+            status.print_status.current_layer < 3 && status.heater_bed.target > 0.0
         })
     })
     .await;
     let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
-    assert!(dashboard.contains("Bed to 70 °C"), "{dashboard}");
+    assert!(dashboard.contains("Bed +10 °C at layer 3"), "{dashboard}");
     assert_eq!(
         app.post("/printer/bed-raise", Some(&sam), &[])
             .await
@@ -1332,8 +1332,20 @@ async fn the_bed_is_raised_once_per_print() {
         "not sam's print"
     );
 
-    let raised = app.post("/printer/bed-raise", Some(&admin), &[]).await;
-    assert!(raised.text().await.unwrap().contains("Bed set to 70 °C."));
+    // The slicer sets the bed again as layer 2 starts, so the raise waits for layer 3.
+    let asked = app.post("/printer/bed-raise", Some(&admin), &[]).await;
+    assert!(
+        asked
+            .text()
+            .await
+            .unwrap()
+            .contains("The bed goes up 10 °C as layer 3 starts.")
+    );
+    let dashboard = app.get("/", Some(&admin)).await.text().await.unwrap();
+    assert!(
+        dashboard.contains("Bed goes +10 °C at layer 3"),
+        "{dashboard}"
+    );
     app.wait_for(|| async {
         app.state
             .printer

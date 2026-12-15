@@ -48,11 +48,18 @@ that point is charged to the spools, as described under
 
 ## Raise the bed
 
-When a print starts lifting off the bed, **Bed to … °C** raises the bed's temperature by 10 °C
-for the rest of the print. It is there for whoever may pause the print, once per print, from
-the third layer on: the slicer sets the bed temperature again as the second layer starts,
-which would undo an earlier raise. The button is gone once used; a raised print shows the new
-target next to *Bed*.
+When a print starts lifting off the bed, this button raises the bed's temperature by 10 °C for
+the rest of the print, once per print, for whoever may pause it. The slicer sets the bed
+temperature again as the second layer starts, which would undo an earlier raise, so the raise
+goes to the printer as the third layer starts:
+
+- Before that, **+10 °C** in the *Bed* panel asks for it, and the panel shows *+10 °C at layer
+  3* until PrintHub sends it.
+- From the third layer on, the same button raises it at once.
+
+A job's own page has the button too, as **Bed +10 °C at layer 3** or **Bed to … °C**. It is gone
+once the raise is sent, and the new target shows in the *Bed* panel. A request is kept
+in memory only: if PrintHub restarts before the third layer, ask again.
 
 ## Light
 

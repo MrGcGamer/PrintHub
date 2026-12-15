@@ -62,9 +62,9 @@ pub struct Shared {
     pub detector: watch::Sender<DetectorStatus>,
     /// Makes the detector look now, after a settings change or a false alarm.
     pub detector_wake: Notify,
-    /// The print whose bed *Raise the bed* already raised, as `views::print_key`.
+    /// *Raise the bed*: the print it was asked for and whether it has been sent.
     // shortcut: kept in memory, so after a restart the same print can be raised once more.
-    pub bed_raised: std::sync::Mutex<Option<String>>,
+    pub bed_raised: std::sync::Mutex<Option<web::views::BedRaiseRequest>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -235,6 +235,7 @@ pub fn spawn_tasks(state: &AppState) {
     tokio::spawn(dispatcher::run(state.clone()));
     tokio::spawn(detector::run(state.clone()));
     tokio::spawn(homeassistant::run(state.clone()));
+    tokio::spawn(web::live::raise_bed_when_due(state.clone()));
 }
 
 fn load_slicer(config: &Config) -> Option<Slicer> {

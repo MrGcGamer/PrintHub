@@ -8,14 +8,14 @@ mod filament;
 mod guard;
 mod help;
 mod integrations;
-mod live;
+pub(crate) mod live;
 mod pages;
 mod queue;
 mod schedule;
 mod session;
 mod stats;
 mod storage;
-mod views;
+pub(crate) mod views;
 
 use axum::{
     Router,

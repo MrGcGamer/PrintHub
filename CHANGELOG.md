@@ -24,9 +24,10 @@ All notable changes to this project are recorded here, following
 
 ### Added
 
-- **Bed to … °C** on the printer card and the job page raises the bed temperature by 10 °C for
-  the rest of a print that starts lifting off, once per print, from the third layer on. For
-  whoever may pause the print. The printer command (1028) is untried on the real printer.
+- **+10 °C** in the dashboard's *Bed* panel, and on the job page, raises the bed temperature by
+  10 °C for the rest of a print that starts lifting off, once per print, for whoever may pause it. Asked
+  before the third layer, it is sent as that layer starts, since the slicer sets the bed again
+  as the second begins. The printer command (1028) is untried on the real printer.
 
 - Failure detection: while a print runs, a vision model on an OpenAI-compatible server looks at
   the camera and at a drawing of what should be on the bed by now, seen from the camera's own
@@ -35,7 +36,8 @@ All notable changes to this project are recorded here, following
   automatically. The model can sit on another network, reached through an SSH tunnel with a
   key PrintHub generates. Set up on the new admin page *Integrations*. A light that is off is
   switched on for the picture and off again. An answer without a verdict is logged in full. The model's reasoning
-  is capped at 512 tokens per check by default, adjustable on the same page.
+  is capped at 512 tokens per check by default, adjustable on the same page. A part lifting off
+  the bed at an end or corner counts as failing once there is a visible gap under it.
 - Home Assistant over MQTT discovery: *Print failing* with the flagged frame as an image entity,
   and whether the model is reachable.
 
