@@ -62,6 +62,11 @@ and `$J` (cookie jar) set; exercise the phase's new routes there with `curl -b $
 Read the printed serve log: a warning or error there is a failure even when every status
 code looked right.
 
+## 3a. Pages and styles
+
+Changed a template, `app.css` or a static script? Run the `ui-check` skill: the layout test
+must pass, and its screenshots of the touched pages must be looked at.
+
 ## 4. The Docker image
 
 Needed when the `Dockerfile`, `compose.yaml`, startup, or anything the slicer depends on

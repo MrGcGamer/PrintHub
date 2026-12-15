@@ -22,3 +22,11 @@ RUN curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/in
 USER root
 
 # ---- Project-specific layers: add them below ----
+# Headless Chromium for the layout tests (crates/printhub/tests/ui/layout.py). The version must
+# match the script's Playwright pin. The system libraries need root; the browser goes in
+# ~/.cache/ms-playwright, where `uv run` of the script looks for it.
+RUN uvx --from playwright==1.66.0 playwright install-deps chromium-headless-shell \
+    && rm -rf /var/lib/apt/lists/*
+USER vscode
+RUN uvx --from playwright==1.66.0 playwright install --only-shell chromium
+USER root

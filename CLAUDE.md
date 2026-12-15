@@ -51,7 +51,9 @@ Verification is a skill, not ad hoc: `.claude/skills/verify-phase` holds the ful
 clippy with `-D warnings`, sqlx prepare check, tests, offline build), `smoke.sh` for the real
 `serve` process, and the Docker image checks including `image-smoke.sh`. Run it before calling
 a change done or committing. `.claude/skills/start-preview` runs the built image on
-localhost:8080.
+localhost:8080. A change to templates, `app.css` or static scripts also runs
+`.claude/skills/ui-check`: the layout test `crates/printhub/tests/ui/layout.py` (headless
+Chromium, installed by the dev container) and screenshots to look at.
 
 The shell is zsh: there is no `PIPESTATUS`, and `cmd | grep` reports grep's status, so write
 output to a log and read `$?` directly.
