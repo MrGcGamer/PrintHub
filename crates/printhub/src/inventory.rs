@@ -505,9 +505,15 @@ pub fn format_price(cents: i64) -> String {
 }
 
 /// Case-insensitive; a tray that reports no type matches nothing.
-pub fn material_matches(tray_type: &str, material: &str) -> bool {
-    let tray_type = tray_type.trim();
-    !tray_type.is_empty() && tray_type.eq_ignore_ascii_case(material.trim())
+/// Whether the spool's material is the tray's type or its name: the printer can report `PLA` with
+/// the name `PLA+`.
+pub fn material_matches(tray: &Tray, material: &str) -> bool {
+    [&tray.filament_type, &tray.filament_name]
+        .into_iter()
+        .any(|reported| {
+            let reported = reported.trim();
+            !reported.is_empty() && reported.eq_ignore_ascii_case(material.trim())
+        })
 }
 
 /// Squared RGB distance, or `None` unless both are `#RRGGBB`.
@@ -529,7 +535,7 @@ pub fn color_distance(a: &str, b: &str) -> Option<u32> {
 pub fn rank_for_tray(mut spools: Vec<Spool>, tray: &Tray) -> Vec<Spool> {
     spools.sort_by_key(|spool| {
         (
-            !material_matches(&tray.filament_type, &spool.material),
+            !material_matches(tray, &spool.material),
             color_distance(&tray.filament_color, &spool.color_hex).unwrap_or(u32::MAX),
         )
     });
@@ -732,7 +738,15 @@ mod tests {
             .map(|spool| spool.id)
             .collect();
         assert_eq!(ids, [3, 2, 1]);
-        assert!(!material_matches("", ""));
+        assert!(!material_matches(&Tray::default(), ""));
+        let plus = Tray {
+            filament_type: "PLA".into(),
+            filament_name: "PLA+".into(),
+            ..Tray::default()
+        };
+        assert!(material_matches(&plus, "pla+"));
+        assert!(material_matches(&plus, "PLA"));
+        assert!(!material_matches(&plus, "PETG"));
     }
 
     #[test]

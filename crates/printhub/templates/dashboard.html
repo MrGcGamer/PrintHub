@@ -5,29 +5,31 @@
 <div id="failure-alert" sse-swap="alert">{{ banner|safe }}</div>
 <div class="dashboard">
   <section class="panel camera">
+    {# #light-control is updated out of band by the printer card's events. #}
     {% if camera_enabled %}
-    <img src="/camera/stream" alt="Live view of the printer">
-    <p class="overlay"><a href="/camera/snapshot.jpg" target="_blank" rel="noopener">Still image</a><a class="help" href="/wiki/printer#camera" aria-label="Help: camera">?</a></p>
+    <div class="view">
+      <img src="/camera/stream" alt="Live view of the printer">
+      <p class="overlay"><span id="light-control">{% include "light_control.html" %}</span><a href="/camera/snapshot.jpg" target="_blank" rel="noopener">Still image</a><a class="help" href="/wiki/printer#camera" aria-label="Help: camera">?</a></p>
+    </div>
     {% else %}
-    <p class="muted">The camera is turned off.</p>
+    <p class="muted">The camera is turned off. <span id="light-control">{% include "light_control.html" %}</span></p>
     {% endif %}
+    <p class="ai-check" sse-swap="detector">{{ check_line|safe }}</p>
   </section>
   <div class="status" aria-live="polite" sse-swap="printer">
     {% include "printer_card.html" %}
   </div>
-  <div class="nozzle-strip">
-    <p><strong>Mounted nozzle {{ card.nozzle_size }}</strong><br><span class="muted">{{ card.nozzle_note }}</span><a class="help" href="/wiki/printer/nozzle" aria-label="Help: mounted nozzle">?</a></p>
-    {% if let Some(choices) = nozzle_choices %}
-    <form method="post" action="/printer/nozzle" class="inline-form">
-      <label><span class="visually-hidden">Mounted nozzle</span>
-        <select name="nozzle">
-          {% for choice in choices %}<option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.value }} mm</option>{% endfor %}
-        </select>
-      </label>
-      <button class="secondary">Record</button>
-    </form>
-    {% endif %}
-  </div>
+  {% if let Some(choices) = nozzle_choices %}
+  {# Hidden while a print runs (see app.css); outside the card so updates do not reset it. #}
+  <form method="post" action="/printer/nozzle" class="nozzle-strip">
+    <label>Record a nozzle change
+      <select name="nozzle">
+        {% for choice in choices %}<option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.value }} mm</option>{% endfor %}
+      </select>
+    </label>
+    <button class="secondary">Record</button>
+  </form>
+  {% endif %}
 </div>
 </div>
 <div id="control-result" role="status"></div>

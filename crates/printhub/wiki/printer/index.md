@@ -48,9 +48,9 @@ that point is charged to the spools, as described under
 
 ## Light
 
-The button turns the printer's chamber light on and off, whoever is logged in: it changes
-nothing about a print, and the camera shows very little in the dark. The card follows the
-light's real state, so it also shows when someone switched it at the printer itself.
+The button on the camera picture turns the printer's chamber light on and off, whoever is
+logged in: it changes nothing about a print, and the camera shows very little in the dark. It
+follows the light's real state, so it also shows when someone switched it at the printer itself.
 
 ## Camera
 

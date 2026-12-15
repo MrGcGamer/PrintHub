@@ -722,6 +722,8 @@ async fn status_card_streams_over_sse() {
     let seen = App::read_until(response, "Idle").await;
     assert!(seen.contains("event: printer"));
     assert!(seen.contains("Connected"));
+    // The light button sits on the camera picture, outside the card.
+    assert!(seen.contains(r#"id="light-control" hx-swap-oob="true""#));
 }
 
 #[tokio::test]
@@ -2231,6 +2233,10 @@ async fn a_failing_print_raises_an_alert_in_home_assistant_and_on_the_dashboard(
     );
     assert!(dashboard.contains("spaghetti everywhere"));
     assert!(dashboard.contains("/detector/dismiss"));
+    assert!(
+        dashboard.contains("AI check: last check"),
+        "the line under the camera"
+    );
     let frame = app.get("/detector/frame.jpg", Some(&kim)).await;
     assert_eq!(frame.headers()[CONTENT_TYPE], "image/jpeg");
     let stranger = app.get("/", Some(&kim)).await.text().await.unwrap();

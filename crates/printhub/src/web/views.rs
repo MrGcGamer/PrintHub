@@ -236,10 +236,7 @@ pub fn trays(snapshot: &PrinterSnapshot, bindings: &[Binding]) -> Vec<TrayView> 
                         remaining: grams(binding.spool.remaining_grams),
                         mismatch: loaded
                             && !tray.filament_type.trim().is_empty()
-                            && !inventory::material_matches(
-                                &tray.filament_type,
-                                &binding.spool.material,
-                            ),
+                            && !inventory::material_matches(tray, &binding.spool.material),
                     });
                 TrayView {
                     canvas_id,

@@ -33,6 +33,7 @@ struct DashboardPage {
     queue_total: usize,
     compact: bool,
     banner: super::integrations::AlertBanner,
+    check_line: super::integrations::CheckLine,
 }
 
 struct NozzleChoice {
@@ -71,6 +72,8 @@ pub async fn dashboard(
     let (rows, queue_total) = super::queue::upcoming_rows(&state, &current.user, 5).await?;
     let alert = state.detector.borrow().alert.clone();
     let banner = super::integrations::AlertBanner::new(alert.as_ref(), &current.user, control_any);
+    let check_line =
+        super::integrations::CheckLine::new(&state.integrations.borrow(), &state.detector.borrow());
     let page = DashboardPage {
         user: Some(current.user),
         card,
@@ -80,6 +83,7 @@ pub async fn dashboard(
         queue_total,
         compact: true,
         banner,
+        check_line,
     };
     Ok(render(&page)?.into_response())
 }

@@ -20,7 +20,8 @@ switches it on about 12 seconds before the picture, so the camera can adjust, an
 right after. After a frame the model calls
 failing, it checks again after the shorter recheck time, and only when enough verdicts in a row
 say failing does it raise the alert. A frame that looks fine starts the count again. When the
-model cannot be reached, the count stays where it was.
+model cannot be reached, the count stays where it was. A line under the dashboard's camera shows
+the last check and its result, and says when the model server cannot be reached.
 
 ## The alert
 

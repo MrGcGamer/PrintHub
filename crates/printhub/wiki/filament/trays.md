@@ -40,6 +40,6 @@ coming out.
 
 ## Material mismatch
 
-Shown when the type the printer reports for a tray is not the spool's material, compared as
-text. It usually means the wrong spool is set, or the spool's material is written differently,
+Shown when neither the type nor the name the printer reports for a tray is the spool's
+material, compared as text: a tray reporting `PLA` named `PLA+` matches either. It usually means the wrong spool is set, or the spool's material is written differently,
 such as `PLA Silk` for a tray reporting `PLA`. The queue does not wait because of it.

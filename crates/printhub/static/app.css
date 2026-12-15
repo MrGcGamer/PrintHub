@@ -392,9 +392,9 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .controls form { margin: 0; }
 
-/* Camera first so a phone leads with the picture. On desktop the nozzle strip sits under the
-   camera and both columns end level: whichever is shorter stretches its last box, the nozzle
-   strip via the `1fr` row, the status column via its last panel. */
+/* Camera first so a phone leads with the picture. On desktop the nozzle form, shown only
+   between prints, sits under the camera at its own height; a shorter status column stretches
+   its last panel to end level with the camera. */
 .dashboard { display: grid; gap: 1.25rem; align-items: start; }
 @media (min-width: 56rem) {
   .dashboard {
@@ -406,7 +406,7 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
   .dashboard > .camera { grid-area: camera; }
   .dashboard > .status { grid-area: status; display: flex; flex-direction: column; }
   .dashboard > .status > :last-child { flex-grow: 1; }
-  .dashboard > .nozzle-strip { grid-area: nozzle; }
+  .dashboard > .nozzle-strip { grid-area: nozzle; align-self: start; }
 }
 .dashboard .panel + .panel { margin-top: 0; }
 .queue-preview { margin-top: 1.25rem; }
@@ -418,7 +418,8 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 .headline .muted { margin-left: 0.5rem; }
 .filename { margin: 0.4rem 0 0; font: 0.85rem var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 
-.camera { position: relative; padding: 0; overflow: hidden; }
+.camera { padding: 0; overflow: hidden; }
+.camera .view { position: relative; }
 .camera img { display: block; width: 100%; height: auto; background: #000; }
 .failure-alert { border-color: var(--danger); margin-bottom: 1.25rem; }
 .failure-alert h2 { color: var(--danger); }
@@ -440,6 +441,12 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
   font-weight: 600;
 }
 .camera .overlay a { color: #fff; text-decoration: none; }
+.camera .overlay button {
+  min-height: 0; margin: 0 0.75rem 0 0; padding: 0.2rem 0;
+  border: 0; background: none; color: #fff; font: inherit; cursor: pointer;
+}
+.ai-check { margin: 0; padding: 0.6rem 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.ai-check:empty { display: none; }
 
 .readout { display: grid; gap: 0.6rem; padding: 1rem 1.2rem; font-variant-numeric: tabular-nums; }
 .progress-figures { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
@@ -470,10 +477,13 @@ a.quiet { color: var(--muted); font-size: 0.85rem; text-decoration: none; }
 a.quiet:hover { color: var(--accent); }
 
 .nozzle-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
-.nozzle-strip p { margin: 0; }
-.nozzle-strip .muted { font-size: 0.85rem; }
-.nozzle-strip form { margin-left: auto; align-items: center; }
-.nozzle-strip select { margin: 0; min-height: 2.75rem; background: var(--panel); }
+.nozzle-strip label { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin: 0; }
+.nozzle-strip select { width: auto; margin: 0; min-height: 2.75rem; background: var(--panel); }
+/* A nozzle cannot change mid-print; the card marks a running print with `.busy`. */
+.dashboard:has(.headline.busy) .nozzle-strip { display: none; }
+/* A full row under the temperatures: the recorded-by note is too long for a column. */
+.temps .nozzle-size { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; }
+.temps .note { font-size: 0.85rem; color: var(--muted); }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: middle; }

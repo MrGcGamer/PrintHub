@@ -16,7 +16,7 @@ use tokio_stream::{StreamExt, wrappers::WatchStream};
 use super::{
     AppState,
     error::{AppError, render},
-    integrations::AlertBanner,
+    integrations::{AlertBanner, CheckLine},
     session::CurrentUser,
     views::PrinterCard,
 };
@@ -44,8 +44,13 @@ fn session_ended(state: AppState, token_hash: Vec<u8>) -> impl Future<Output = (
     }
 }
 
+/// The card, plus the light button that sits on the camera picture, outside the card.
 #[derive(Template)]
-#[template(path = "printer_card.html")]
+#[template(
+    source = r#"{% include "printer_card.html" %}
+<span id="light-control" hx-swap-oob="true">{% include "light_control.html" %}</span>"#,
+    ext = "html"
+)]
 pub struct PrinterCardPartial {
     pub card: PrinterCard,
 }
@@ -58,7 +63,8 @@ struct Notice<'a> {
 }
 
 /// The printer card, re-rendered when the printer, the tray bindings or the mounted nozzle
-/// change, at most twice a second; and the failure alert, whenever the detector reports. All three are watch channels that keep only their newest
+/// change, at most twice a second; and the failure alert and the last check's line, whenever
+/// the detector reports. All three are watch channels that keep only their newest
 /// value, and the card is built from the newest of each, so throttling drops stale states
 /// rather than queueing them.
 pub async fn printer_events(
@@ -81,6 +87,20 @@ pub async fn printer_events(
             });
             Ok(Event::default().event("alert").data(html))
         })
+    };
+    let checks = {
+        let state = state.clone();
+        WatchStream::new(state.detector.subscribe())
+            .map(|_| ())
+            .merge(WatchStream::new(state.integrations.subscribe()).map(|_| ()))
+            .map(move |()| {
+                let line = CheckLine::new(&state.integrations.borrow(), &state.detector.borrow());
+                let html = line.render().unwrap_or_else(|err| {
+                    tracing::error!(%err, "rendering the failure check line");
+                    String::new()
+                });
+                Ok(Event::default().event("detector").data(html))
+            })
     };
     let printer = state.printer.subscribe();
     let bindings = state.bindings.subscribe();
@@ -116,8 +136,11 @@ pub async fn printer_events(
                 Ok(Event::default().event("printer").data(html))
             }
         });
-    Sse::new(futures::StreamExt::take_until(stream.merge(alerts), ended))
-        .keep_alive(KeepAlive::default())
+    Sse::new(futures::StreamExt::take_until(
+        stream.merge(alerts).merge(checks),
+        ended,
+    ))
+    .keep_alive(KeepAlive::default())
 }
 
 /// Admins and `ControlPrint` holders control any print; everybody else only a print of their

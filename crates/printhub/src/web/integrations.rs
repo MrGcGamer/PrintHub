@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     accounts::{self, Permission, User},
-    detector::{self, Alert},
+    detector::{self, Alert, DetectorStatus},
     integrations::{self, Settings, valid_host, valid_user},
     jobs::{self, JobState},
     store, tunnel,
@@ -452,6 +452,28 @@ impl AlertBanner {
                 may_dismiss: alert.dismissable_by(user, control_any),
             }),
         }
+    }
+}
+
+/// The dashboard's line under the camera about the failure checks; empty while they are off.
+#[derive(Template)]
+#[template(source = "{{ text }}", ext = "html")]
+pub struct CheckLine {
+    text: String,
+}
+
+impl CheckLine {
+    pub fn new(s: &Settings, status: &DetectorStatus) -> Self {
+        let last = match status.last_check {
+            Some(at) => format!("last check {}: {}", format_time(at), status.last_result),
+            None => "no check yet".to_owned(),
+        };
+        let text = match (s.detect_enabled, status.reachable) {
+            (false, _) => String::new(),
+            (true, Some(false)) => format!("AI check: the model server is unreachable; {last}"),
+            (true, _) => format!("AI check: {last}"),
+        };
+        Self { text }
     }
 }
 

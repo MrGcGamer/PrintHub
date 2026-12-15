@@ -7,6 +7,10 @@ All notable changes to this project are recorded here, following
 
 ### Changed
 
+- Dashboard: the light switch sits on the camera picture, the mounted nozzle is shown with the
+  temperatures, and the form to record a nozzle change is hidden while a print runs. A line
+  under the camera shows the last failure check.
+
 - The printer no longer runs its full bed levelling before every print. Whoever uploads a job
   can ask for it with *Level the bed before printing*.
 
@@ -30,6 +34,9 @@ All notable changes to this project are recorded here, following
   Debian security updates reach `:latest` without a code change.
 
 ### Fixed
+
+- A tray the printer reports as type `PLA` with the name `PLA+` no longer shows *Material
+  mismatch* for a `PLA+` spool: the spool's material may match either.
 
 - A finished print is no longer marked failed when the printer misses one request for its print
   history at the end of the print. PrintHub asks up to three times.
