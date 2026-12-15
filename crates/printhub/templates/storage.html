@@ -10,18 +10,18 @@
   {% if rows.is_empty() %}
   <p class="muted">No job has files on disk.</p>
   {% else %}
-  <table class="rows">
+  <table class="rows cards">
     <thead><tr><th><span class="visually-hidden">Preview</span></th><th>Job</th><th>Owner</th><th>State</th><th>Uploaded</th><th class="num">Age</th><th class="num">Size</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {% for row in rows %}
       <tr>
         <td class="preview">{% if row.preview %}<img src="/jobs/{{ row.id }}/files/preview.png" alt="" width="48" height="48" loading="lazy">{% endif %}</td>
-        <td>{% if let Some(name) = row.name %}<a href="/jobs/{{ row.id }}">{{ name }}</a>{% else %}<span class="muted">Job {{ row.id }}, no longer recorded</span>{% endif %}</td>
+        <td class="job">{% if let Some(name) = row.name %}<a href="/jobs/{{ row.id }}">{{ name }}</a>{% else %}<span class="muted">Job {{ row.id }}, no longer recorded</span>{% endif %}</td>
         <td>{{ row.owner }}</td>
         <td>{% if !row.state.is_empty() %}<span class="state">{{ row.state }}</span>{% endif %}</td>
-        <td>{{ row.uploaded }}</td>
-        <td class="num">{{ row.age }}</td>
-        <td class="num">{{ row.size }}</td>
+        <td data-label="Uploaded">{{ row.uploaded }}</td>
+        <td class="num" data-label="Age">{{ row.age }}</td>
+        <td class="num" data-label="Size">{{ row.size }}</td>
         <td class="actions">{% if row.removable %}<form method="post" action="/admin/storage/{{ row.id }}/delete"><button class="secondary">Delete files</button></form>{% endif %}</td>
       </tr>
       {% endfor %}

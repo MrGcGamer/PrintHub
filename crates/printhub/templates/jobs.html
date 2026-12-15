@@ -19,10 +19,19 @@
     <form method="post" action="/printer/bed-clear"><button>The bed is clear</button></form>
   </div>
   {% endif %}
-  {% if rows.is_empty() %}
-  <p class="muted">No jobs yet.</p>
+  <h2>Up next</h2>
+  {% if upcoming.is_empty() %}
+  <p class="muted">Nothing is waiting.</p>
   {% else %}
+  {% let rows = upcoming %}
   <div class="queue-scroll">{% include "job_rows.html" %}</div>
   {% endif %}
 </section>
+{% if !recent.is_empty() %}
+<section class="panel">
+  <h2>Recent</h2>
+  {% let rows = recent %}
+  <div class="queue-scroll">{% include "job_rows.html" %}</div>
+</section>
+{% endif %}
 {% endblock %}

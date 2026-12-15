@@ -7,8 +7,16 @@ All notable changes to this project are recorded here, following
 
 ### Changed
 
-- Dashboard: the light switch sits on the camera picture, the mounted nozzle is shown with the
-  temperatures, and the form to record a nozzle change is hidden while a print runs. A line
+- The queue page lists jobs still to print apart from recently finished ones, and colours each
+  state (failed red, waiting for confirmation amber). On a phone the queue, filament, users and
+  storage tables show one card per row instead of cut-off columns. Forms and single jobs share
+  one narrower width and every other page the full width; related fields sit side by side, and
+  number and time fields are sized to their values.
+
+- Dashboard: the light switch sits on the camera picture, the mounted nozzle's size is shown
+  under its temperature, with *Change* to record a new one while no print runs, and on wide
+  screens the print progress sits under the camera, the picture fills the height of the
+  printer column, and the queue runs across the full width. A line
   under the camera shows the last failure check.
 
 - The printer no longer runs its full bed levelling before every print. Whoever uploads a job

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block nav_schedule %} aria-current="page"{% endblock %}
 {% block title %}Print windows · PrintHub{% endblock %}
+{% block main_class %} class="narrow-page"{% endblock %}
 {% block content %}
 <section class="panel">
   <h1>Print windows <a class="help" href="/wiki/queue/print-windows" aria-label="Help: print windows" target="_blank" rel="noopener">?</a></h1>
@@ -42,12 +43,14 @@
       <legend>Days</legend>
       {% for day in days %}<label class="check"><input type="checkbox" name="day{{ loop.index0 }}" checked> {{ day }}</label>{% endfor %}
     </fieldset>
-    <label>From
-      <input type="time" name="start" required>
-    </label>
-    <label>Until
-      <input type="time" name="end" required>
-    </label>
+    <div class="field-row">
+      <label class="fit">From
+        <input type="time" name="start" required>
+      </label>
+      <label class="fit">Until
+        <input type="time" name="end" required>
+      </label>
+    </div>
     <p class="muted">An end at or before the start runs into the next day.</p>
     <label class="check"><input type="checkbox" name="must_finish_before"> Jobs must finish first</label><a class="help" href="/wiki/queue/print-windows#must-finish-first" aria-label="Help: must finish first" target="_blank" rel="noopener">?</a>
     <p class="muted">For a deny rule, a job starts only if it should end before the window begins. For an allow rule, only if it should end before the window closes.</p>

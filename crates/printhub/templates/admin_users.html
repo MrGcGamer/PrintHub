@@ -12,9 +12,9 @@
     <p class="link-box">{{ link.url }}</p>
   </div>
   {% endif %}
-  <table>
+  <table class="cards">
     <thead>
-      <tr><th>User</th><th>Role <a class="help" href="/wiki/accounts#what-admins-cannot-change" aria-label="Help: roles">?</a></th><th>Status</th><th>Permissions <a class="help" href="/wiki/accounts#permissions" aria-label="Help: permissions">?</a></th><th>Joined</th><th><span class="visually-hidden">Actions</span></th></tr>
+      <tr><th>User</th><th>Role</th><th>Status</th><th>Permissions</th><th>Joined</th><th><span class="visually-hidden">Actions</span></th></tr>
     </thead>
     <tbody>
       {% for row in users %}
@@ -22,7 +22,7 @@
         <td>{{ row.username }}{% if row.is_me %} <span class="muted">(you)</span>{% endif %}</td>
         <td>{{ row.role }}</td>
         <td>{% if row.disabled %}Disabled{% else %}Active{% endif %}</td>
-        <td>
+        <td class="permissions" data-label="Permissions">
           {% if row.is_admin %}
           <span class="muted">All, as an admin</span>
           {% else %}
@@ -34,7 +34,7 @@
           </form>
           {% endif %}
         </td>
-        <td>{{ row.joined }}</td>
+        <td data-label="Joined">{{ row.joined }}</td>
         <td class="actions"><div class="row-actions">
           {% if !row.is_admin %}
           <form method="post" action="/admin/users/{{ row.id }}/role">
@@ -67,13 +67,13 @@
   </form>
   {% if !invites.is_empty() %}
   <h2>Open links</h2>
-  <table>
+  <table class="cards">
     <thead><tr><th>Link</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {% for invite in invites %}
       <tr>
         <td>{{ invite.kind }}</td>
-        <td>{{ invite.expires }}</td>
+        <td data-label="Expires">{{ invite.expires }}</td>
         <td><form method="post" action="/admin/invites/{{ invite.id }}/revoke"><button class="secondary">Revoke</button></form></td>
       </tr>
       {% endfor %}

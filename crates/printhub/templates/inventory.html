@@ -12,7 +12,7 @@
   {% if trays.is_empty() %}
   <p class="muted">The printer has not reported its trays yet.</p>
   {% else %}
-  <table>
+  <table class="cards">
     <thead><tr><th>Tray</th><th>Printer reports</th><th>Spool</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {% for row in trays %}
@@ -45,7 +45,7 @@
           <form method="post" action="/trays/{{ row.tray.canvas_id }}/{{ row.tray.tray_id }}/unbind"><button class="secondary">Clear</button></form>
           {% endif %}
           {% if row.unrecorded %}
-          <a href="/spools/new?canvas={{ row.tray.canvas_id }}&amp;tray={{ row.tray.tray_id }}">Add this as a spool</a>
+          <a class="button secondary" href="/spools/new?canvas={{ row.tray.canvas_id }}&amp;tray={{ row.tray.tray_id }}">Add as a spool</a>
           {% endif %}
         </div></td>
       </tr>
@@ -57,12 +57,12 @@
 <section class="panel">
   <div class="card-head">
     <h2>Spools <a class="help" href="/wiki/filament/spools" aria-label="Help: spools">?</a></h2>
-    <a href="/spools/new">Add a spool</a>
+    <a class="button secondary" href="/spools/new">Add a spool</a>
   </div>
   {% if spools.is_empty() %}
   <p class="muted">No spools yet.</p>
   {% else %}
-  <table>
+  <table class="cards">
     <thead><tr><th>Spool</th><th>Owner</th><th>Left</th><th>Price</th><th>Tray</th></tr></thead>
     <tbody>
       {% for spool in spools %}
@@ -71,10 +71,10 @@
           <svg class="swatch" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="{{ spool.color }}" stroke="currentColor"/></svg>
           <a href="/spools/{{ spool.id }}">{{ spool.name }}</a>{% if spool.archived %} <span class="muted">(archived)</span>{% endif %}
         </td>
-        <td>{{ spool.owner }}</td>
-        <td>{{ spool.remaining }} of {{ spool.initial }}</td>
-        <td>{{ spool.price }}</td>
-        <td>{{ spool.tray }}</td>
+        <td data-label="Owner">{{ spool.owner }}</td>
+        <td data-label="Left">{{ spool.remaining }} of {{ spool.initial }}</td>
+        <td data-label="Price">{{ spool.price }}</td>
+        <td data-label="Tray">{{ spool.tray }}</td>
       </tr>
       {% endfor %}
     </tbody>

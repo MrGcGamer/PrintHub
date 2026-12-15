@@ -53,7 +53,10 @@ fn estimate(job: &Job) -> String {
 #[template(path = "jobs.html")]
 struct JobsPage {
     user: Option<User>,
-    rows: Vec<JobRow>,
+    /// Unfinished jobs, in queue order.
+    upcoming: Vec<JobRow>,
+    /// The most recently finished jobs.
+    recent: Vec<JobRow>,
     /// Leaves out previews and actions, as the dashboard does; the shared rows need it.
     compact: bool,
     bed_clear: bool,
@@ -67,6 +70,8 @@ pub(super) struct JobRow {
     pub(super) name: String,
     pub(super) owner: String,
     pub(super) state: &'static str,
+    /// `JobState::as_str`, a CSS class that colours the state.
+    pub(super) state_key: &'static str,
     pub(super) detail: String,
     pub(super) estimate: String,
     /// Place in the queue, counting from 1; only queued jobs have one.
@@ -92,11 +97,16 @@ pub async fn jobs_page(
     Query(outcome): Query<Outcome>,
 ) -> Result<Response, AppError> {
     let readiness = Readiness::load(&state).await?;
-    let jobs = jobs::list(&state.db, RECENT_FINISHED).await?;
-    let rows = job_rows(&state, &current.user, &readiness, jobs).await?;
+    let (finished, unfinished): (Vec<Job>, Vec<Job>) = jobs::list(&state.db, RECENT_FINISHED)
+        .await?
+        .into_iter()
+        .partition(|job| job.state.is_finished());
+    let upcoming = job_rows(&state, &current.user, &readiness, unfinished).await?;
+    let recent = job_rows(&state, &current.user, &readiness, finished).await?;
     let page = JobsPage {
         user: Some(current.user),
-        rows,
+        upcoming,
+        recent,
         compact: false,
         bed_clear: readiness.bed_clear,
         printer_busy: readiness.printer_busy(),
@@ -186,6 +196,7 @@ async fn job_rows(
             id: job.id,
             owner: owner_name(&job),
             state: job.state.label(),
+            state_key: job.state.as_str(),
             estimate: estimate(&job),
             position,
             filament,

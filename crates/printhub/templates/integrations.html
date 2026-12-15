@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block nav_integrations %} aria-current="page"{% endblock %}
 {% block title %}Integrations · PrintHub{% endblock %}
+{% block main_class %} class="narrow-page"{% endblock %}
 {% block content %}
 <section class="panel break-words">
   <h1>Integrations <a class="help" href="/wiki/printer/failure-detection" aria-label="Help: failure detection" target="_blank" rel="noopener">?</a></h1>
@@ -14,26 +15,30 @@
 <section class="panel">
   <h2>Failure detection</h2>
   <label class="check"><input type="checkbox" name="detect_enabled"{% if s.detect_enabled %} checked{% endif %}> Watch running prints</label>
-  <label>Check every (minutes)
-    <input name="interval_minutes" type="number" min="1" max="1440" value="{{ interval_minutes }}" required>
-  </label>
-  <label>After a failing verdict, check again after (seconds)
-    <input name="recheck_seconds" type="number" min="5" max="3600" value="{{ recheck_seconds }}" required>
-  </label>
-  <label>Failing verdicts in a row before the alert
-    <input name="confirm_count" type="number" min="1" max="10" value="{{ s.confirm_count }}" required>
-  </label>
+  <div class="field-row">
+    <label>Check every (minutes)
+      <input name="interval_minutes" type="number" min="1" max="1440" value="{{ interval_minutes }}" required>
+    </label>
+    <label>After a failing verdict, again after (seconds)
+      <input name="recheck_seconds" type="number" min="5" max="3600" value="{{ recheck_seconds }}" required>
+    </label>
+    <label>Failing verdicts in a row before the alert
+      <input name="confirm_count" type="number" min="1" max="10" value="{{ s.confirm_count }}" required>
+    </label>
+  </div>
   <label class="check"><input type="checkbox" name="auto_pause"{% if s.auto_pause %} checked{% endif %}> Pause the print when the alert is raised</label>
 </section>
 <section class="panel">
   <h2>Model</h2>
   <p class="muted">An OpenAI-compatible server with a vision model. The host is as seen from the SSH server, if one is set.</p>
-  <label>Host
-    <input name="model_host" value="{{ s.model_host }}" placeholder="192.168.1.50">
-  </label>
-  <label>Port
-    <input name="model_port" type="number" min="1" max="65535" value="{{ s.model_port }}" required>
-  </label>
+  <div class="field-row">
+    <label>Host
+      <input name="model_host" value="{{ s.model_host }}" placeholder="192.168.1.50">
+    </label>
+    <label class="short">Port
+      <input name="model_port" type="number" min="1" max="65535" value="{{ s.model_port }}" required>
+    </label>
+  </div>
   {{ models|safe }}
   <label>Reasoning budget (tokens, 0 for no limit)
     <input name="thinking_budget" type="number" min="0" max="{{ crate::detector::MAX_THINKING }}" value="{{ s.thinking_budget }}" required>
@@ -46,12 +51,14 @@
 <section class="panel">
   <h2>SSH tunnel</h2>
   <p class="muted">Leave the server empty to reach the model directly.</p>
-  <label>Server
-    <input name="ssh_host" value="{{ s.ssh_host }}" placeholder="server-a.example.org">
-  </label>
-  <label>Port
-    <input name="ssh_port" type="number" min="1" max="65535" value="{{ s.ssh_port }}" required>
-  </label>
+  <div class="field-row">
+    <label>Server
+      <input name="ssh_host" value="{{ s.ssh_host }}" placeholder="server-a.example.org">
+    </label>
+    <label class="short">Port
+      <input name="ssh_port" type="number" min="1" max="65535" value="{{ s.ssh_port }}" required>
+    </label>
+  </div>
   <label>User
     <input name="ssh_user" value="{{ s.ssh_user }}">
   </label>
@@ -65,18 +72,22 @@
 <section class="panel">
   <h2>Home Assistant</h2>
   <p class="muted">The MQTT broker Home Assistant uses. Leave the host empty to turn this off.</p>
-  <label>Broker host
-    <input name="mqtt_host" value="{{ s.mqtt_host }}" placeholder="homeassistant.local">
-  </label>
-  <label>Port
-    <input name="mqtt_port" type="number" min="1" max="65535" value="{{ s.mqtt_port }}" required>
-  </label>
-  <label>User
-    <input name="mqtt_username" value="{{ s.mqtt_username }}" autocomplete="off">
-  </label>
-  <label>Password{% if has_mqtt_password %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
-    <input name="mqtt_password" type="password" autocomplete="off">
-  </label>
+  <div class="field-row">
+    <label>Broker host
+      <input name="mqtt_host" value="{{ s.mqtt_host }}" placeholder="homeassistant.local">
+    </label>
+    <label class="short">Port
+      <input name="mqtt_port" type="number" min="1" max="65535" value="{{ s.mqtt_port }}" required>
+    </label>
+  </div>
+  <div class="field-row">
+    <label>User
+      <input name="mqtt_username" value="{{ s.mqtt_username }}" autocomplete="off">
+    </label>
+    <label>Password{% if has_mqtt_password %} <span class="muted">(set; leave blank to keep)</span>{% endif %}
+      <input name="mqtt_password" type="password" autocomplete="off">
+    </label>
+  </div>
   <button>Save</button>
 </section>
 </form>

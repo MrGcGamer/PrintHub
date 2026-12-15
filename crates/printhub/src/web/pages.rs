@@ -52,7 +52,7 @@ pub async fn dashboard(
     let snapshot = state.printer.snapshot();
     let control_any =
         accounts::has_permission(&state.db, &current.user, Permission::ControlPrint).await?;
-    let card = PrinterCard::new(
+    let mut card = PrinterCard::new(
         &snapshot,
         &current.user,
         control_any,
@@ -61,6 +61,7 @@ pub async fn dashboard(
         state.layer_total(&snapshot).await,
         state.bed_raised.lock().unwrap().clone().as_deref(),
     );
+    card.can_record_nozzle = may_record_nozzle;
     let nozzle_choices = may_record_nozzle.then(|| {
         Nozzle::ALL
             .into_iter()

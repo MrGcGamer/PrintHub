@@ -274,7 +274,10 @@ a:hover { color: var(--accent); }
 .hub { background: var(--brand); color: var(--on-brand); border-radius: 4px; padding: 0 0.2em; }
 .login-logo { display: block; margin: 0 0 0.75rem; }
 
-main { max-width: 72rem; margin: 0 auto; padding: 1.25rem; }
+/* width: in the desktop grid, auto margins alone would shrink main to its content, so every page
+   would take its own width. Forms and single items opt into the narrower one. */
+main { width: 100%; max-width: 72rem; margin: 0 auto; padding: 1.25rem; }
+main.narrow-page { max-width: 48rem; }
 
 .panel {
   background: var(--panel);
@@ -342,8 +345,9 @@ button, a.button {
 }
 td button { min-height: 2.25rem; padding: 0.3rem 0.8rem; }
 
-button.secondary { background: transparent; border-color: var(--line); color: var(--text); }
-button.secondary:hover { border-color: var(--accent); color: var(--accent); }
+button.secondary, a.button.secondary { background: transparent; border-color: var(--line); color: var(--text); }
+button.secondary:hover, a.button.secondary:hover { border-color: var(--accent); color: var(--accent); }
+td a.button { min-height: 2.25rem; padding: 0.3rem 0.8rem; }
 /* Stop costs the print, so it must not look as inviting as Pause; the fill on hover uses --bg
    because --on-accent was never chosen against --danger. */
 button.danger { background: transparent; border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
@@ -392,24 +396,30 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .controls form { margin: 0; }
 
-/* Camera first so a phone leads with the picture. On desktop the nozzle form, shown only
-   between prints, sits under the camera at its own height; a shorter status column stretches
-   its last panel to end level with the camera. */
-.dashboard { display: grid; gap: 1.25rem; align-items: start; }
-@media (min-width: 56rem) {
+/* Camera first so a phone leads with the picture, then the print's progress, the printer and
+   the queue. Side by side, the status column sets the height: the progress box sits under the
+   camera and the picture fills what is left, cropping its edges, so both columns end level
+   whatever the state, the window width or the length of the AI line. Below 75rem the status
+   column is too narrow for its rows, so everything stacks. The queue gets the full width. */
+/* minmax(0, …): the queue's table must scroll inside its panel, not widen the page. */
+.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.progress-slot:empty { display: none; }
+@media (min-width: 75rem) {
   .dashboard {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "camera status" "nozzle status";
-    align-items: stretch;
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "camera status" "progress status" "queue queue";
   }
-  .dashboard > .camera { grid-area: camera; }
-  .dashboard > .status { grid-area: status; display: flex; flex-direction: column; }
-  .dashboard > .status > :last-child { flex-grow: 1; }
-  .dashboard > .nozzle-strip { grid-area: nozzle; align-self: start; }
+  /* An empty progress row would still add a gap under the camera. */
+  .dashboard:has(> .progress-slot:empty) { grid-template-rows: 1fr auto; grid-template-areas: "camera status" "queue queue"; }
+  .dashboard > .camera { grid-area: camera; align-self: stretch; display: flex; flex-direction: column; }
+  .dashboard > .camera .view { flex: 1; min-height: 12rem; }
+  .dashboard > .camera img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+  .dashboard > .progress-slot { grid-area: progress; }
+  .dashboard > .status { grid-area: status; }
+  .dashboard > .queue-preview { grid-area: queue; }
 }
 .dashboard .panel + .panel { margin-top: 0; }
-.queue-preview { margin-top: 1.25rem; }
 .queue-preview h2 .muted { margin-left: 0.4rem; font-size: 0.9rem; font-weight: 400; }
 .queue-preview > p:last-child { margin: 0.75rem 0 0; }
 .status { display: grid; gap: 0.9rem; }
@@ -432,19 +442,19 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
   bottom: 0.75rem;
   display: flex;
   align-items: center;
+  gap: 0.4rem;
   margin: 0;
-  padding: 0.3rem 0.4rem 0.3rem 0.8rem;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.55);
-  color: #fff;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }
-.camera .overlay a { color: #fff; text-decoration: none; }
-.camera .overlay button {
-  min-height: 0; margin: 0 0.75rem 0 0; padding: 0.2rem 0;
-  border: 0; background: none; color: #fff; font: inherit; cursor: pointer;
+/* Each control its own dark pill with a light edge, so it reads as a button on any picture. */
+.camera .overlay button, .camera .overlay a:not(.help) {
+  display: inline-flex; align-items: center; min-height: 1.85rem; margin: 0; padding: 0 0.65rem;
+  border: 1px solid rgb(255 255 255 / 0.45); border-radius: 999px;
+  background: rgb(0 0 0 / 0.6); color: #fff; font: inherit; text-decoration: none; cursor: pointer;
 }
+.camera .overlay button:hover, .camera .overlay a:not(.help):hover { background: rgb(0 0 0 / 0.8); border-color: #fff; }
+.camera .overlay .help { background: rgb(0 0 0 / 0.6); }
 .ai-check { margin: 0; padding: 0.6rem 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .ai-check:empty { display: none; }
 
@@ -456,7 +466,7 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 .mid { font: 600 1.4rem var(--mono); letter-spacing: -0.01em; }
 .label { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .temps { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
-.temps .readout { gap: 0.3rem; }
+.temps .readout { gap: 0.3rem; align-content: start; }
 .temps .muted { font: 0.85rem var(--mono); }
 .heat { display: block; width: 100%; height: 4px; }
 .heat .track { fill: var(--bg); }
@@ -465,7 +475,7 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 
 .trays { list-style: none; padding: 0; margin: 0.4rem 0 0; }
 .trays li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
-.trays li:last-child { border-bottom: 0; }
+.trays li:last-child { border-bottom: 0; padding-bottom: 0; }
 .trays li.empty { color: var(--muted); }
 .trays li.active { margin: 0 -1.25rem; padding: 0.55rem 1.25rem; background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tray-label { font: 700 0.8rem var(--mono); min-width: 1.75rem; color: var(--muted); }
@@ -476,14 +486,16 @@ progress { display: block; width: 100%; height: 0.5rem; accent-color: var(--acce
 a.quiet { color: var(--muted); font-size: 0.85rem; text-decoration: none; }
 a.quiet:hover { color: var(--accent); }
 
-.nozzle-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
-.nozzle-strip label { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin: 0; }
-.nozzle-strip select { width: auto; margin: 0; min-height: 2.75rem; background: var(--panel); }
-/* A nozzle cannot change mid-print; the card marks a running print with `.busy`. */
-.dashboard:has(.headline.busy) .nozzle-strip { display: none; }
-/* A full row under the temperatures: the recorded-by note is too long for a column. */
-.temps .nozzle-size { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; }
-.temps .note { font-size: 0.85rem; color: var(--muted); }
+/* The nozzle's mounted size and *Change* sit right of its label and temperature, so its box is
+   no taller than the bed's; who recorded the size is in *Change*'s form. */
+.temps .split { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; }
+.temps .split > :last-child { margin-left: auto; }
+.temps .nozzle-size { font: 600 0.85rem var(--mono); }
+.temps .nozzle-size .muted { font-weight: 400; font-size: 0.8rem; }
+.temps .change { font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+.popover-form { width: min(22rem, calc(100vw - 2rem)); color: var(--text); }
+.popover-form::backdrop { background: rgb(0 0 0 / 0.45); }
+.popover-form .controls { margin-top: 0.25rem; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -497,7 +509,10 @@ table.rows thead th { position: sticky; top: 0; z-index: 1; background: var(--pa
 table.rows tbody tr:hover { background: var(--bg); }
 table.rows tr.current { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 table.rows .state { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-table.rows tr.current .state { color: var(--accent); }
+table.rows tr.current .state, table.rows .state.printing, table.rows .state.uploading { color: var(--accent); }
+table.rows .state.queued, table.rows .state.slicing { color: var(--text); }
+table.rows .state.awaiting_confirm { color: var(--warn); }
+table.rows .state.failed { color: var(--danger); }
 /* Scrolls sideways only on narrow screens: an overflow container would stop the header sticking. */
 @media (max-width: 63.99rem) { .queue-scroll { overflow-x: auto; } }
 table.rows td.position { width: 2rem; color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
@@ -536,6 +551,20 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 1rem; 
 legend { font-weight: 600; padding: 0 0.3rem; }
 input[type="checkbox"] { display: inline-block; width: auto; margin: 0 0.4rem 0 0; vertical-align: middle; }
 label.check { display: inline-flex; align-items: center; font-weight: 400; margin-right: 0.9rem; }
+input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0 0.5rem 0 0; accent-color: var(--accent); }
+/* Small values get small fields; a row puts related fields side by side and wraps on a phone. */
+input[type=number], input[type=time] { max-width: 12rem; }
+.field-row { display: flex; flex-wrap: wrap; align-items: end; gap: 0 1rem; }
+.field-row > label { flex: 1 1 12rem; }
+.field-row > label.short { flex: 0 1 8rem; }
+.field-row > label.fit { flex: 0 0 auto; }
+section.panel > .controls { margin-top: 1rem; }
+input[type=file] { padding: 0.35rem; }
+input[type=file]::file-selector-button {
+  margin-right: 0.75rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}
+input[type=file]::file-selector-button:hover { border-color: var(--accent); color: var(--accent); }
 
 .waiting { color: var(--warn); font-weight: 600; }
 .bed-check { border: 1px solid var(--warn); border-radius: 8px; padding: 0.75rem 1rem; margin: 0 0 1rem; }
@@ -636,3 +665,25 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .hits p { margin: 0.25rem 0 0; }
 mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: inherit; border-radius: 3px; padding: 0 0.1em; }
 .inline-form > .help { margin-bottom: 0.6rem; }
+
+/* On a phone a table of many columns becomes one card per row: the first cells lead, the rest
+   follow on wrapping lines, labelled by data-label where a bare value would be unclear. */
+@media (max-width: 40rem) {
+  table.cards, table.cards tbody, table.cards tr, table.cards td { display: block; }
+  table.cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+  table.cards td { padding: 0; border: 0; }
+  table.cards td:empty { display: none; }
+  table.cards td[data-label]::before { content: attr(data-label) " "; color: var(--muted); }
+  table.cards td.actions { flex-basis: 100%; }
+  table.cards .row-actions { opacity: 1; }
+  table.cards .inline-form { flex-wrap: nowrap; }
+  table.cards .inline-form label { flex: 1; min-width: 0; }
+  table.cards td.permissions { flex-basis: 100%; }
+  table.cards td.permissions .inline-form { flex-wrap: wrap; }
+  table.cards td.permissions label { flex: none; }
+  table.rows.cards td.job { flex: 1 1 12rem; }
+  table.rows.cards td.position { width: auto; }
+  table.rows.cards td.num { text-align: left; }
+  .queue-scroll { overflow-x: visible; }
+}

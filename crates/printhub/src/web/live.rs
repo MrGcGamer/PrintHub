@@ -44,11 +44,13 @@ fn session_ended(state: AppState, token_hash: Vec<u8>) -> impl Future<Output = (
     }
 }
 
-/// The card, plus the light button that sits on the camera picture, outside the card.
+/// The card, plus the light button on the camera picture and the progress under it, both
+/// outside the card.
 #[derive(Template)]
 #[template(
     source = r#"{% include "printer_card.html" %}
-<span id="light-control" hx-swap-oob="true">{% include "light_control.html" %}</span>"#,
+<span id="light-control" hx-swap-oob="true">{% include "light_control.html" %}</span>
+<div id="progress" class="progress-slot" hx-swap-oob="true">{% include "progress.html" %}</div>"#,
     ext = "html"
 )]
 pub struct PrinterCardPartial {
@@ -75,6 +77,9 @@ pub async fn printer_events(
     let ended = session_ended(state.clone(), current.token_hash);
     // A failed lookup only hides the buttons; `control` checks the permission again.
     let may_control = accounts::has_permission(&state.db, &user, Permission::ControlPrint)
+        .await
+        .unwrap_or(false);
+    let may_record_nozzle = accounts::has_permission(&state.db, &user, Permission::SetNozzle)
         .await
         .unwrap_or(false);
     let alerts = {
@@ -120,17 +125,17 @@ pub async fn printer_events(
                 let mounted = nozzle.borrow().clone();
                 let total_layers = state.layer_total(&snapshot).await;
                 let raised = state.bed_raised.lock().unwrap().clone();
-                let partial = PrinterCardPartial {
-                    card: PrinterCard::new(
-                        &snapshot,
-                        &user,
-                        may_control,
-                        &bindings,
-                        &mounted,
-                        total_layers,
-                        raised.as_deref(),
-                    ),
-                };
+                let mut card = PrinterCard::new(
+                    &snapshot,
+                    &user,
+                    may_control,
+                    &bindings,
+                    &mounted,
+                    total_layers,
+                    raised.as_deref(),
+                );
+                card.can_record_nozzle = may_record_nozzle;
+                let partial = PrinterCardPartial { card };
                 let html = partial.render().unwrap_or_else(|err| {
                     tracing::error!(%err, "rendering printer card");
                     String::new()

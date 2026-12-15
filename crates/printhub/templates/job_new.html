@@ -2,8 +2,9 @@
 {% block nav_queue %} aria-current="page"{% endblock %}
 {% block title %}Upload a job · PrintHub{% endblock %}
 {% block head %}<script src="/static/upload.js" defer></script>{% endblock %}
+{% block main_class %} class="narrow-page"{% endblock %}
 {% block content %}
-<form method="post" action="/jobs" enctype="multipart/form-data" class="panel narrow upload">
+<form method="post" action="/jobs" enctype="multipart/form-data" class="panel upload">
   <h1>Upload a job <a class="help" href="/wiki/queue/upload" aria-label="Help: uploading a job" target="_blank" rel="noopener">?</a></h1>
   {% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <label class="dropzone">File <a class="help" href="/wiki/queue/upload#model-or-g-code" aria-label="Help: model or G-code" target="_blank" rel="noopener">?</a>

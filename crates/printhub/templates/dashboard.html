@@ -16,33 +16,43 @@
     {% endif %}
     <p class="ai-check" sse-swap="detector">{{ check_line|safe }}</p>
   </section>
+  {# Under the camera, so the columns stay level while printing; updated out of band like the
+     light button. #}
+  <div id="progress" class="progress-slot">{% include "progress.html" %}</div>
   <div class="status" aria-live="polite" sse-swap="printer">
     {% include "printer_card.html" %}
   </div>
-  {% if let Some(choices) = nozzle_choices %}
-  {# Hidden while a print runs (see app.css); outside the card so updates do not reset it. #}
-  <form method="post" action="/printer/nozzle" class="nozzle-strip">
-    <label>Record a nozzle change
+  <section class="panel queue-preview">
+    <div class="card-head">
+      <h2>Queue {% if queue_total > 0 %}<span class="muted">{{ queue_total }} not finished</span>{% endif %}</h2>
+      <a class="button" href="/jobs/new">Upload a job</a>
+    </div>
+    {% if rows.is_empty() %}
+    <p class="muted">Nothing is waiting. <a href="/jobs">Recent jobs</a></p>
+    {% else %}
+    <div class="queue-scroll">{% include "job_rows.html" %}</div>
+    <p><a href="/jobs">{% if queue_total > rows.len() %}All {{ queue_total }} jobs{% else %}Open the queue{% endif %}</a></p>
+    {% endif %}
+  </section>
+</div>
+</div>
+{% if let Some(choices) = nozzle_choices %}
+{# Opened by *Change* on the card; outside it, so the card's updates do not reset the form. #}
+<div id="nozzle-form" class="panel popover-form" popover>
+  <form method="post" action="/printer/nozzle">
+    <h2>Record a nozzle change <a class="help" href="/wiki/printer/nozzle" aria-label="Help: mounted nozzle">?</a></h2>
+    <p class="muted">Now {{ card.nozzle_size }}, {% if let Some(note) = card.nozzle_note %}{{ note }}{% else %}assumed: nobody has recorded it yet{% endif %}.</p>
+    <label>Mounted nozzle
       <select name="nozzle">
         {% for choice in choices %}<option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.value }} mm</option>{% endfor %}
       </select>
     </label>
-    <button class="secondary">Record</button>
+    <div class="controls">
+      <button>Record</button>
+      <button type="button" class="secondary" popovertarget="nozzle-form" popovertargetaction="hide">Cancel</button>
+    </div>
   </form>
-  {% endif %}
 </div>
-</div>
+{% endif %}
 <div id="control-result" role="status"></div>
-<section class="panel queue-preview">
-  <div class="card-head">
-    <h2>Queue {% if queue_total > 0 %}<span class="muted">{{ queue_total }} not finished</span>{% endif %}</h2>
-    <a class="button" href="/jobs/new">Upload a job</a>
-  </div>
-  {% if rows.is_empty() %}
-  <p class="muted">Nothing is waiting. <a href="/jobs">Recent jobs</a></p>
-  {% else %}
-  <div class="queue-scroll">{% include "job_rows.html" %}</div>
-  <p><a href="/jobs">{% if queue_total > rows.len() %}All {{ queue_total }} jobs{% else %}Open the queue{% endif %}</a></p>
-  {% endif %}
-</section>
 {% endblock %}

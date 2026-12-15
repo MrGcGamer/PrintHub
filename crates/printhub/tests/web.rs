@@ -1408,8 +1408,9 @@ async fn only_permitted_members_record_the_mounted_nozzle() {
     let dashboard = app.get("/", Some(&sam)).await.text().await.unwrap();
     assert!(dashboard.contains("0.4 mm"), "{dashboard}");
     assert!(
-        !dashboard.contains(r#"action="/printer/nozzle""#),
-        "no form without the permission"
+        !dashboard.contains(r#"action="/printer/nozzle""#)
+            && !dashboard.contains(r#"popovertarget="nozzle-form""#),
+        "no form or Change button without the permission"
     );
     assert_eq!(record(&sam, "0.6").await, StatusCode::FORBIDDEN);
 
@@ -1426,7 +1427,8 @@ async fn only_permitted_members_record_the_mounted_nozzle() {
     assert_eq!(granted.headers()[LOCATION], "/admin/users?done=permissions");
     let dashboard = app.get("/", Some(&sam)).await.text().await.unwrap();
     assert!(
-        dashboard.contains(r#"action="/printer/nozzle""#),
+        dashboard.contains(r#"action="/printer/nozzle""#)
+            && dashboard.contains(r#"popovertarget="nozzle-form""#),
         "{dashboard}"
     );
     assert_eq!(record(&sam, "0.6").await, StatusCode::SEE_OTHER);
@@ -1455,7 +1457,10 @@ async fn the_spool_list_shows_prices() {
         .text()
         .await
         .unwrap();
-    assert!(page.contains("<td>19.99</td>"), "{page}");
+    assert!(
+        page.contains(r#"<td data-label="Price">19.99</td>"#),
+        "{page}"
+    );
 }
 
 #[tokio::test]

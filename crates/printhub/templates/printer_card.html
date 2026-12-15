@@ -20,22 +20,9 @@
   </div>
   {% endif %}
 </div>
-{% if let Some(progress) = card.progress %}
-<div class="panel readout">
-  <div class="progress-figures">
-    <span class="big">{{ progress }}<span class="unit">%</span></span>
-    <span class="aside">
-      {% if let Some(remaining) = card.remaining %}<span><span class="mid">{{ remaining }}</span> <span class="muted">left</span></span>{% if let Some(finish) = card.finish %}<span class="muted">done {{ finish }}</span>{% endif %}{% endif %}
-      {% if let Some(layers) = card.layers %}<span class="muted">layer {{ layers }}</span>{% endif %}
-    </span>
-  </div>
-  <progress max="100" value="{{ progress }}">{{ progress }}%</progress>
-</div>
-{% endif %}
 <div class="temps">
-  {% if let Some(nozzle) = card.nozzle %}<div class="panel readout"><span class="label">Nozzle</span><span><span class="mid">{{ nozzle.current }}</span> <span class="muted">{% if let Some(target) = nozzle.target %}/ {{ target }} {% endif %}°C</span></span>{% if nozzle.target.is_some() %}<svg class="heat{% if nozzle.at_target %} ok{% endif %}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4" rx="2"/><rect width="{{ nozzle.percent }}" height="4" rx="2"/></svg>{% endif %}</div>{% endif %}
+  <div class="panel readout"><div class="split"><span class="label">Nozzle</span><span class="nozzle-size">{{ card.nozzle_size }}{% if card.nozzle_note.is_none() %} <span class="muted">assumed</span>{% endif %}</span></div><div class="split">{% if let Some(nozzle) = card.nozzle %}<span><span class="mid">{{ nozzle.current }}</span> <span class="muted">{% if let Some(target) = nozzle.target %}/ {{ target }} {% endif %}°C</span></span>{% endif %}{% if card.can_record_nozzle && !card.busy %}<button class="link change" popovertarget="nozzle-form">Change</button>{% else %}<a class="help" href="/wiki/printer/nozzle" aria-label="Help: mounted nozzle">?</a>{% endif %}</div>{% if let Some(nozzle) = card.nozzle %}{% if nozzle.target.is_some() %}<svg class="heat{% if nozzle.at_target %} ok{% endif %}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4" rx="2"/><rect width="{{ nozzle.percent }}" height="4" rx="2"/></svg>{% endif %}{% endif %}</div>
   {% if let Some(bed) = card.bed %}<div class="panel readout"><span class="label">Bed</span><span><span class="mid">{{ bed.current }}</span> <span class="muted">{% if let Some(target) = bed.target %}/ {{ target }} {% endif %}°C</span></span>{% if bed.target.is_some() %}<svg class="heat{% if bed.at_target %} ok{% endif %}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4" rx="2"/><rect width="{{ bed.percent }}" height="4" rx="2"/></svg>{% endif %}</div>{% endif %}
-  <div class="panel readout nozzle-size"><span class="label">Nozzle size</span><span class="mid">{{ card.nozzle_size }}</span><span class="note">{{ card.nozzle_note }}<a class="help" href="/wiki/printer/nozzle" aria-label="Help: mounted nozzle">?</a></span></div>
 </div>
 {% if !card.trays.is_empty() %}
 <div class="panel">

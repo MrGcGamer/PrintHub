@@ -4,7 +4,7 @@ summary: Why PrintHub has to be told the nozzle size, and what depends on it.
 keywords: nozzle size, diameter, 0.2, 0.4, 0.6, 0.8, swap, change nozzle, record, hardened steel
 ---
 The printer does not report which nozzle is fitted, so whoever swaps it records the new size
-on the dashboard, under the camera; the form is hidden while a print runs. Until somebody has, PrintHub assumes the size its server was set up with, and
+on the dashboard with *Change* next to the nozzle size, offered while no print runs. Until somebody has, PrintHub assumes the size its server was set up with, and
 the card says so.
 
 ## What depends on it

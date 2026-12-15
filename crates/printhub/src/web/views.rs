@@ -38,7 +38,8 @@ pub struct PrinterCard {
     pub nozzle: Option<Temperature>,
     /// The mounted nozzle as people recorded it; the printer does not report it.
     pub nozzle_size: String,
-    pub nozzle_note: String,
+    /// Who recorded it and when; `None` while the size is only assumed.
+    pub nozzle_note: Option<String>,
     pub bed: Option<Temperature>,
     pub trays: Vec<TrayView>,
     pub can_control: bool,
@@ -46,6 +47,8 @@ pub struct PrinterCard {
     pub light: Option<bool>,
     /// The bed target *Raise the bed* would set, while it is on offer to this user.
     pub bed_raise: Option<i64>,
+    /// Whether this user may record the mounted nozzle; set by the caller, false from `new`.
+    pub can_record_nozzle: bool,
 }
 
 pub struct Temperature {
@@ -88,14 +91,13 @@ impl PrinterCard {
         bed_raised: Option<&str>,
     ) -> Self {
         let nozzle_size = format!("{} mm", mounted.nozzle.as_str());
-        let nozzle_note = match &mounted.recorded {
-            Some(record) => format!(
+        let nozzle_note = mounted.recorded.as_ref().map(|record| {
+            format!(
                 "recorded by {}, {}",
                 record.by.as_deref().unwrap_or("a deleted user"),
                 format_time(record.at)
-            ),
-            None => "assumed; nobody has recorded it yet".to_owned(),
-        };
+            )
+        });
         let connected = snapshot.link == LinkState::Registered;
         let link = match &snapshot.link {
             LinkState::Registered => "Connected".to_owned(),
@@ -131,6 +133,7 @@ impl PrinterCard {
                 can_control: false,
                 light: None,
                 bed_raise: None,
+                can_record_nozzle: false,
             };
         };
 
@@ -162,6 +165,7 @@ impl PrinterCard {
             can_control,
             light: connected.then_some(status.led.status > 0),
             bed_raise: can_control.then(|| bed_raise(status, bed_raised)).flatten(),
+            can_record_nozzle: false,
         }
     }
 }
