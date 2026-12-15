@@ -49,8 +49,9 @@ static LIGHTING: Mutex<()> = Mutex::const_new(());
 // The Mac spends nearly all of a check generating reasoning, so the prompts settle up front what
 // it would otherwise deliberate over (which differences don't count) and ask for a quick call.
 const FAILURES: &str = "The print has failed only if you clearly see one of: spaghetti (loose, \
-tangled strands of filament), the part detached, moved or knocked over, a large blob of plastic \
-on the nozzle, or printing into mid-air. Decide at a glance; do not describe the images or \
+tangled strands of filament), the part detached, moved or knocked over, an end or corner of the \
+part lifted off the bed (a visible gap under it), a large blob of plastic on the nozzle, or \
+printing into mid-air. Decide at a glance; do not describe the images or \
 weigh every detail. Answer with JSON only: {\"failing\": true or false, \"reason\": \"at most \
 ten words\"}";
 

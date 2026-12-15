@@ -1,11 +1,15 @@
 ---
 title: Failure detection
 summary: A vision model watches running prints for spaghetti and tells the dashboard and Home Assistant.
-keywords: spaghetti, failed print, failure, detection, ai, model, vision, alert, false alarm, home assistant, mqtt, ssh, tunnel, notification, integrations
+keywords: spaghetti, lifting, warping, failed print, failure, detection, ai, model, vision, alert, false alarm, home assistant, mqtt, ssh, tunnel, notification, integrations
 ---
 While a print runs, PrintHub can show a vision model a frame from the camera and ask whether
-the print has failed: loose strands of filament, a part torn off the bed, a blob around the
-nozzle. An admin sets it up on **Integrations**.
+the print has failed: loose strands of filament, a part torn off the bed or lifting off it at an
+end or corner, a blob around the nozzle. An admin sets it up on **Integrations**.
+
+Lifting is caught only once there is a visible gap: the camera's picture is 640 by 360 pixels,
+about two to a millimetre in the middle of the bed, so a corner just starting to curl looks flat. When a
+print does lift, [Raise the bed](/wiki/printer#raise-the-bed) may hold the rest of it down.
 
 Next to the frame, the model gets a drawing of what should be on the bed by now: the layers
 printed so far, supports in a lighter colour, seen from the camera's own position at the bed's
