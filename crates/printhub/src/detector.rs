@@ -48,7 +48,9 @@ static LIGHTING: Mutex<()> = Mutex::const_new(());
 
 // The Mac spends nearly all of a check generating reasoning, so the prompts settle up front what
 // it would otherwise deliberate over (which differences don't count) and ask for a quick call.
-const FAILURES: &str = "The print has failed only if you clearly see one of: spaghetti (loose, \
+const FAILURES: &str = "The print head, a grey box with a round fan and a dark nozzle under it, \
+often sits right above the part and hides some of it; it is never part of the print. The print \
+has failed only if you clearly see one of: spaghetti (loose, \
 tangled strands of filament), the part detached, moved or knocked over, an end or corner of the \
 part lifted off the bed (a visible gap under it), a large blob of plastic on the nozzle, or \
 printing into mid-air. Decide at a glance; do not describe the images or \
@@ -319,9 +321,9 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
     let choice = &answer["choices"][0];
     let verdict = match choice["message"]["content"].as_str() {
         Some(reply) if status.is_success() => match parse_verdict(reply) {
-            Verdict::Unclear(_) if choice["finish_reason"] == "length" => Verdict::Unclear(
-                format!("the model used up its {MAX_TOKENS} tokens before answering"),
-            ),
+            Verdict::Unclear(_) if choice["finish_reason"] == "length" => {
+                Verdict::Unclear(cut_off(&answer, s.thinking_budget))
+            }
             verdict => verdict,
         },
         _ => Verdict::Unclear(format!(
@@ -330,9 +332,25 @@ async fn ask(state: &AppState, s: &Settings, prompt: &str, images: &[(&str, Vec<
         )),
     };
     if let Verdict::Unclear(_) = verdict {
-        tracing::warn!(%status, response = %body, "the model's answer holds no verdict");
+        tracing::warn!(%status, thinking_budget = s.thinking_budget, response = %body, "the model's answer holds no verdict");
     }
     verdict
+}
+
+/// Why an answer cut off at `MAX_TOKENS` holds no verdict: a server that reasons past the budget
+/// it was sent is ignoring it (oMLX honours it for text; images unverified).
+fn cut_off(answer: &Value, budget: u32) -> String {
+    let reasoned = answer["usage"]["completion_tokens_details"]["reasoning_tokens"]
+        .as_u64()
+        .unwrap_or(0);
+    if budget > 0 && reasoned > u64::from(budget) {
+        format!(
+            "the model reasoned for {reasoned} tokens, past its budget of {budget}: the model \
+             server ignored it"
+        )
+    } else {
+        format!("the model used up its {MAX_TOKENS} tokens before answering")
+    }
 }
 
 pub async fn run(state: AppState) {
@@ -484,6 +502,26 @@ pub fn dismiss(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_off_answer_says_whether_the_budget_was_ignored() {
+        // The usage block of a real cut-off answer from oMLX (2026-12-18).
+        let answer = json!({"usage": {"completion_tokens": 2048,
+            "completion_tokens_details": {"reasoning_tokens": 2048}}});
+        assert_eq!(
+            cut_off(&answer, 512),
+            "the model reasoned for 2048 tokens, past its budget of 512: the model server ignored it"
+        );
+        assert_eq!(
+            cut_off(&answer, 0),
+            "the model used up its 2048 tokens before answering"
+        );
+        let within = json!({"usage": {"completion_tokens_details": {"reasoning_tokens": 500}}});
+        assert_eq!(
+            cut_off(&within, 512),
+            "the model used up its 2048 tokens before answering"
+        );
+    }
 
     fn settings() -> Settings {
         Settings {

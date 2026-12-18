@@ -37,7 +37,9 @@ All notable changes to this project are recorded here, following
   key PrintHub generates. Set up on the new admin page *Integrations*. A light that is off is
   switched on for the picture and off again. An answer without a verdict is logged in full. The model's reasoning
   is capped at 512 tokens per check by default, adjustable on the same page. A part lifting off
-  the bed at an end or corner counts as failing once there is a visible gap under it.
+  the bed at an end or corner counts as failing once there is a visible gap under it. The prompt
+  describes the print head, so the model does not take it for part of the print, and an answer
+  cut off at 2048 tokens says when the model server ignored the reasoning budget.
 - Home Assistant over MQTT discovery: *Print failing* with the flagged frame as an image entity,
   and whether the model is reachable.
 
